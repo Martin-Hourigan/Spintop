@@ -1,32 +1,36 @@
 # Spintop - plan
 
-Martin (2026-12-04): a spinning-top battler (our own tops - no Beyblade
-names, parts or look), a prototype to try on the phone; fixed camera,
-nearly isometric; "make assumptions on the rest".
+Our own spinning tops (no Beyblade names, parts or look). A phone roguelike
+with a fixed, nearly isometric camera.
 
-## Built (v0.1, first assumptions - all MY CALLS)
-- Fixed orthographic camera at 52 degrees down; a bowl (height 0.03 r^2,
-  radius 5) with a red rim, on a wooden table; pixel textures, crisp 3D.
-- Tops: ring (Crown, Fang, Saw spiky; Shell smooth; Dome), weight (Middle,
-  Light, Heavy, Rim), tip (Ball, Needle, Flat, Rubber); built from simple
-  shapes in your colour / the opponent's. They spin (capped so they don't
-  strobe), wobble more as they slow, topple, fly out, burst into pieces.
-- Motion is our own simulation on the bowl (not the physics engine): the
-  slope pulls to the middle, the tip's drive pushes along (Flat / Rubber race
-  round), grip and air slow it, spin drains (more when moving fast).
-  Collisions: thrown apart (bounce + a kick from spin x attack), spin lost
-  (attack / defence), the burst meter worn on hard hits. Over the rim faster
-  than 1.8 m/s outward: OUT.
-- Launch: aim (a marker swings round the rim, tap) then power (a meter goes
-  up and down, tap; 0.84-0.96 is PERFECT: +15 spin).
-- Clash control: swipe to nudge (3 a round, -5 spin), RUSH when 4 hits have
-  filled the meter (a dash at the other top, double attack for 0.6 s).
-- Points: OUT 2, BREAK 2, SPUN OUT 1; first to 3. Rounds past 40 s go to
-  the one spinning faster. Both at once: a draw, replayed.
-- A ladder of 5 opponents (PIP, BRAM, VEX, OKKO, RAZ), each with parts,
-  launch power and how often it nudges at you. Win: pick one of three new
-  parts (it goes on). Lose: back to the garage to try again.
+## Direction (Martin, 2026-12-05)
+- Option 1: you build the top and launch it, then watch. The skill is in the
+  build and the launch; the clash plays out by itself.
+- Three stats to raise: TIP (how cleanly it spins), WEIGHT, LAUNCH (how hard
+  it's spun). Small roguelike upgrades.
+- Gear on the top: one slot to start, more unlocked / bought in a shop.
+  Homing missiles, a laser, and more.
+- Little enemy tops too: e.g. fight 5 little ones.
+- Picking anything shows what it changes.
+
+## Built (v0.3) - details are MY CALLS
+- Menu (two tops battling behind it, PLAY / CONTINUE / NEW RUN, check for
+  updates), pause in a fight (RESUME / RESTART / MAIN MENU).
+- A run of 12: fights, 3 shops, a boss (RAZ: missiles 2, laser, guard).
+  Swarms of MINIs (3, 5, and 4 with a GUNNER).
+- 3 hearts; a fight lost costs one and you go again; none left: run over.
+- Stats 1-8: TIP = spin lost a second (4.2 down by 14% a level), WEIGHT =
+  mass (0.85 +0.15), LAUNCH = most spin (70 +10).
+- Gear, levels 1-3: MISSILES (homing, every 2.6/2.0/1.5 s), LASER (a beam
+  sweeping round, burns spin), BLADES (reach, harder hits), MAGNET (pulls the
+  nearest in), MINES (dropped behind, arm, go off), GUARD (blocks 30-60% of
+  spin lost to hits). Enemy tops carry gear too.
+- Slots: 1 to start, up to 3 (shop, 15 gold).
+- Win: gold (6 + 2 a top) and a pick of 3 (stat +1, new gear if a slot's
+  free, or gear up a level). Shop: 3 gear, 1 stat, a slot, a heart.
+- No nudges / RUSH any more (option 1).
+- Launch: tap where on the rim, tap the power (gold zone = more spin).
 
 ## Open
-- How much control in the clash (none / a little / a lot) - built "a little".
-- Sounds, a better launch (a ripcord drag?), arenas, the roguelike map.
+- Tilt the phone to tilt the arena (offered, not built).
+- Sounds; more gear and enemies; a map with choices; arenas.

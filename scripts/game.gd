@@ -1,13 +1,13 @@
 extends Node3D
-## SPINTOP (working title): a spinning-top battler, a prototype for the phone.
+## SPINTOP (working title): a spinning-top roguelike for the phone.
 ##
-## A run is a ladder of opponents. Before each match, the GARAGE: pick your
-## ring, weight and tip from the parts you own. A match is rounds: AIM (a
-## marker swings round the rim - tap), POWER (a meter goes up and down - tap;
-## the sweet zone spins it more), then the CLASH - the tops spin about the bowl
-## by themselves; swipe to nudge yours (a few times a round, costs spin), and
-## when your meter's full from hits, RUSH. A round ends when a top's out of
-## the arena, stops spinning, or bursts. Win the match: pick a new part.
+## A run is fights in a row (one top, or a swarm of little ones), shops now
+## and then, a boss at the end. Before a fight you see your top - its three
+## stats (TIP, WEIGHT, LAUNCH) and its gear slots - and who you're up against.
+## Then the LAUNCH: a marker swings round the rim (tap), a power meter goes up
+## and down (tap; the gold zone spins it more). After that it's out of your
+## hands: the tops spin about the bowl, their gear (missiles, lasers, mines...)
+## working by itself. Win: gold and a pick of three upgrades. Lose: a heart.
 
 const Data = preload("res://scripts/data.gd")
 const TopScript = preload("res://scripts/top.gd")
@@ -18,29 +18,37 @@ const Update = preload("res://scripts/update.gd")
 var arena
 var hud
 var you  # your top
-var foe  # theirs
-var mode := "menu"  # menu, garage, aim, power, clash, round_end, match_end, reward, champion
-var paused := false  # in a match: the pause panel up, everything stopped
-var run_going := false  # a run's been started (the menu offers CONTINUE)
-var owned: Array = []
-var parts := {}
-var rung := 0  # which opponent on the ladder
-var points := [0, 0]  # yours, theirs
-var aim := 0.0  # where you launch from (an angle round the rim)
+var foes: Array = []  # theirs this fight
+var mode := "menu"  # menu, prefight, aim, power, clash, fight_end, reward, shop, run_over, champion
+var paused := false
+var run_going := false
+
+# the run
+var stats := {}
+var gear := {}  # id -> level
+var slots := 1
+var hearts := 3
+var gold := 0
+var stage := 0  # where in Data.RUN
+
+# a fight
+var aim := 0.0
 var power := 0.0
 var power_dir := 1.0
 var perfect := false
-var nudges := 0
-var nudge_wait := 0.0
-var meter := 0  # hits towards a rush
-var round_time := 0.0
-var result := ""  # out, spin, break, time (who: result_you)
-var result_you := false  # the round (or match) went to you
+var fight_time := 0.0
+var result := ""  # won, out, spin, time
+var won := false
+var gold_won := 0
 var end_wait := 0.0
-var rewards: Array = []
-var _foe_think := 0.0
-var _hit_wait := 0.0  # the tops just clashed: a moment before they can again
+var shots: Array = []  # missiles: {p, v, team, hit, push, target, node, life}
+var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
+var _pair_wait := {}  # two tops just clashed: a moment before they can again
 var _shake := 0.0
+
+# rewards and the shop: offers {kind: stat/gear/slot/heart, id, price, sold}
+var offers: Array = []
+
 # updates (phones): the latest release on GitHub, downloaded and handed to the installer
 var http: HTTPRequest
 var download: HTTPRequest
@@ -58,9 +66,7 @@ func _ready() -> void:
 	add_child(arena)
 	arena.build()
 	you = TopScript.new()
-	foe = TopScript.new()
 	add_child(you)
-	add_child(foe)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = HudScript.new()
@@ -81,27 +87,68 @@ func _dev_args() -> void:
 	for i in args.size():
 		var v: String = args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
-			"--fight":  # straight into the clash with a quick launch on both sides
-				rung = clampi(int(v), 0, Data.OPPONENTS.size() - 1)
-				start_match()
+			"--stage":
+				stage = clampi(int(v), 0, Data.RUN.size() - 1)
+				run_going = true
+				_to_stage()
+			"--gear":  # e.g. missiles,laser:2
+				for g in v.split(","):
+					var bits := g.split(":")
+					gear[bits[0]] = int(bits[1]) if bits.size() > 1 else 1
+				slots = maxi(slots, gear.size())
+				if mode == "prefight":
+					_prefight()
+			"--go":  # launch at once
+				fight()
 				aim = 1.2
 				power = 0.9
 				launch()
-			"--rung":
-				rung = clampi(int(v), 0, Data.OPPONENTS.size() - 1)
 			"--reward":
+				run_going = true
 				_offer_rewards()
+			"--shop":
+				run_going = true
+				gold = 40
+				_open_shop()
 
+
+# ── The run ──────────────────────────────────────────────────────────────────
 
 func new_run() -> void:
-	owned = Data.START_OWNED.duplicate()
-	parts = Data.START.duplicate()
-	rung = 0
+	stats = Data.START_STATS.duplicate()
+	gear = {}
+	slots = Data.SLOTS[0]
+	hearts = Data.HEARTS
+	gold = 0
+	stage = 0
 	run_going = false
-	_to_garage()
 
 
-## The main menu: two tops battling on their own behind it.
+func node() -> Dictionary:
+	return Data.RUN[stage]
+
+
+## PLAY on the menu: a new run.
+func play() -> void:
+	new_run()
+	run_going = true
+	_to_stage()
+
+
+## CONTINUE: back where the run was.
+func continue_run() -> void:
+	_to_stage()
+
+
+func _to_stage() -> void:
+	paused = false
+	if node().kind == "shop":
+		_open_shop()
+	else:
+		_prefight()
+
+
+## The main menu: tops battling on their own behind it.
 func to_menu() -> void:
 	mode = "menu"
 	paused = false
@@ -109,85 +156,78 @@ func to_menu() -> void:
 
 
 func _demo_launch() -> void:
-	you.build(parts, Data.PLAYER_COLOR)
-	var o: Dictionary = Data.OPPONENTS[randi() % Data.OPPONENTS.size()]
-	foe.build({"ring": o.ring, "weight": o.weight, "tip": o.tip}, o.color)
+	_clear_fight()
+	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}), {"missiles": 1}, 0)
+	var f = _make_foe(["okko", "vex", "miner", "bram"].pick_random())
 	var a := randf() * TAU
 	_launch_top(you, a, 0.8, false)
-	_launch_top(foe, a + PI, 0.8, false)
+	_launch_top(f, a + PI, 0.8, false)
 
 
-## PLAY on the menu: a new run, to the garage.
-func play() -> void:
-	new_run()
-	run_going = true
-
-
-## CONTINUE on the menu: back to the garage of the run going.
-func continue_run() -> void:
-	_to_garage()
-
-
-func pause(on: bool) -> void:
-	if mode in ["aim", "power", "clash", "round_end"]:
-		paused = on
-
-
-## Give up the match from the pause panel: back to the garage, nothing lost.
-func give_up() -> void:
-	paused = false
-	_to_garage()
-
-
-func opponent() -> Dictionary:
-	return Data.OPPONENTS[rung]
-
-
-func _to_garage() -> void:
-	mode = "garage"
-	you.build(parts, Data.PLAYER_COLOR)
+## Before a fight: your top in the middle, theirs round the rim.
+func _prefight() -> void:
+	mode = "prefight"
+	_clear_fight()
+	you.setup(Data.player_look(stats), gear, 0)
 	you.p = Vector2.ZERO
-	you.state = "idle"
-	you.spin = 60.0  # turning slowly on show
-	foe.visible = false
-
-
-## The garage: the next part of a kind you own, in turn.
-func cycle(kind: String) -> void:
-	var list: Array = owned.filter(func(id): return Data.kind_of(id) == kind)
-	var at := list.find(parts[kind])
-	parts[kind] = list[(at + 1) % list.size()]
-	you.build(parts, Data.PLAYER_COLOR)
 	you.spin = 60.0
+	for id in node().foes:
+		_make_foe(id)
+	_place_foes(-PI * 0.5)
 
 
-func start_match() -> void:
-	run_going = true
-	points = [0, 0]
-	_start_round()
+func _make_foe(id: String):
+	var f = TopScript.new()
+	add_child(f)
+	var d: Dictionary = Data.FOES[id]
+	f.setup(d, d.gear, 1, d.name)
+	foes.append(f)
+	return f
 
 
-func _start_round() -> void:
-	you.build(parts, Data.PLAYER_COLOR)
-	var o := opponent()
-	foe.build({"ring": o.ring, "weight": o.weight, "tip": o.tip}, o.color)
-	foe.visible = true
-	you.visible = true
-	nudges = Data.NUDGE.charges
-	meter = 0
-	round_time = 0.0
+func _place_foes(across: float) -> void:
+	var n := foes.size()
+	for i in n:
+		var a := across + (i - (n - 1) * 0.5) * 0.55
+		foes[i].p = Vector2(cos(a), sin(a)) * (Data.ARENA_R - 1.0)
+		foes[i].spin = 40.0
+		foes[i].state = "idle"
+
+
+func _clear_fight() -> void:
+	for f in foes:
+		f.queue_free()
+	foes.clear()
+	for s in shots:
+		s.node.queue_free()
+	shots.clear()
+	for m in mines:
+		m.node.queue_free()
+	mines.clear()
+	_pair_wait.clear()
+
+
+func tops() -> Array:
+	return [you] + foes
+
+
+## FIGHT: the launch.
+func fight() -> void:
+	if mode != "prefight":
+		return
+	you.setup(Data.player_look(stats), gear, 0)
 	mode = "aim"
-	you.state = "idle"
-	foe.state = "idle"
+	fight_time = 0.0
 	_place_idle()
 
 
 func _place_idle() -> void:
-	you.p = Vector2(cos(aim), sin(aim)) * (Data.ARENA_R - 0.7)
-	foe.p = Vector2(cos(aim + PI), sin(aim + PI)) * (Data.ARENA_R - 0.7)
+	you.p = Vector2(cos(aim), sin(aim)) * (Data.ARENA_R - 0.8)
+	you.state = "idle"
+	_place_foes(aim + PI)
 
 
-## A tap: in AIM, the place is set; in POWER, it's launched.
+## A tap: in AIM, the place is set; in POWER, it's launched; after, on.
 func tap() -> void:
 	match mode:
 		"aim":
@@ -196,19 +236,21 @@ func tap() -> void:
 			power_dir = 1.0
 		"power":
 			launch()
-		"round_end":
-			if end_wait <= 0.0:
-				_next_round()
-		"match_end":
-			if end_wait <= 0.0:
-				if result_you:
-					if rung >= Data.OPPONENTS.size() - 1:
-						mode = "champion"
-					else:
-						_offer_rewards()
+		"fight_end":
+			if end_wait > 0.0:
+				return
+			if won:
+				if node().kind == "boss":
+					mode = "champion"
+					run_going = false
 				else:
-					_to_garage()  # try again, perhaps with other parts
-		"champion":
+					_offer_rewards()
+			elif hearts <= 0:
+				mode = "run_over"
+				run_going = false
+			else:
+				_prefight()
+		"run_over", "champion":
 			new_run()
 			to_menu()
 
@@ -216,67 +258,50 @@ func tap() -> void:
 func launch() -> void:
 	perfect = power >= Data.PERFECT[0] and power <= Data.PERFECT[1]
 	_launch_top(you, aim, power, perfect)
-	var o := opponent()
-	var fp := randf_range(o.power[0], o.power[1])
-	_launch_top(foe, aim + PI + randf_range(-0.6, 0.6), fp, false)
+	var n := foes.size()
+	for i in n:
+		var a := aim + PI + (i - (n - 1) * 0.5) * 0.55
+		_launch_top(foes[i], a, randf_range(0.5, 0.95), false)
 	mode = "clash"
-	_hit_wait = 0.0
+	fight_time = 0.0
 
 
 func _launch_top(t, angle: float, pw: float, perf: bool) -> void:
 	t.p = Vector2(cos(angle), sin(angle)) * (Data.ARENA_R - 0.8)
 	var along := Vector2(-sin(angle), cos(angle))  # round the rim, anticlockwise
 	t.v = along * lerpf(Data.LAUNCH_SPEED[0], Data.LAUNCH_SPEED[1], pw) - t.p.normalized() * 0.6
-	t.max_spin = Data.SPIN_LAUNCH[1] + Data.PERFECT_SPIN
-	t.spin = lerpf(Data.SPIN_LAUNCH[0], Data.SPIN_LAUNCH[1], pw) + (Data.PERFECT_SPIN if perf else 0.0)
+	t.spin = t.max_spin * lerpf(Data.WEAKEST, 1.0, pw) + (Data.PERFECT_SPIN if perf else 0.0)
+	t.max_spin = maxf(t.max_spin, t.spin)
 	t.state = "spinning"
 
 
-## A swipe in the clash: your top nudged that way (a vector on the screen).
-func nudge(screen_dir: Vector2) -> void:
-	if mode != "clash" or not you.spinning() or nudges <= 0 or nudge_wait > 0.0 or screen_dir.length() < 0.01:
-		return
-	var d := screen_dir.normalized()  # the camera looks down from the south: screen x = x, screen down = +z
-	you.v += d * Data.NUDGE.speed / you.mass
-	you.spin = maxf(1.0, you.spin - Data.NUDGE.spin)
-	nudges -= 1
-	nudge_wait = Data.NUDGE.cooldown
+func pause(on: bool) -> void:
+	if mode in ["aim", "power", "clash"]:
+		paused = on
 
 
-func can_rush() -> bool:
-	return mode == "clash" and you.spinning() and foe.spinning() and meter >= Data.RUSH.hits
+## RESTART from the pause panel: the launch again (nothing lost).
+func restart() -> void:
+	paused = false
+	_prefight()
+	fight()
 
 
-## RUSH: your top dashes at theirs, hitting harder for a moment.
-func rush() -> void:
-	if not can_rush():
-		return
-	var d: Vector2 = (foe.p - you.p).normalized()
-	you.v = d * Data.RUSH.speed
-	you.rush_time = Data.RUSH.time
-	meter = 0
-
+# ── Each frame ───────────────────────────────────────────────────────────────
 
 func _process(dt: float) -> void:
 	update_note -= dt
 	if paused:
 		hud.queue_redraw()
 		return
-	nudge_wait = maxf(0.0, nudge_wait - dt)
 	end_wait = maxf(0.0, end_wait - dt)
 	_shake = maxf(0.0, _shake - dt)
 	match mode:
 		"menu":
 			_demo_step(dt)
-			you.show_frame(dt)
-			foe.show_frame(dt)
-		"garage":
-			you.show_frame(dt)
 		"aim":
 			aim = wrapf(aim + Data.AIM_SPEED * dt, 0.0, TAU)
 			_place_idle()
-			you.show_frame(dt)
-			foe.show_frame(dt)
 		"power":
 			power += power_dir * Data.POWER_SPEED * dt
 			if power >= 1.0:
@@ -285,80 +310,65 @@ func _process(dt: float) -> void:
 			elif power <= 0.0:
 				power = 0.0
 				power_dir = 1.0
-			you.show_frame(dt)
-			foe.show_frame(dt)
 		"clash":
 			step(dt)
-			you.show_frame(dt)
-			foe.show_frame(dt)
-		_:
-			you.show_frame(dt)
-			foe.show_frame(dt)
+		"fight_end":
+			_shots_step(dt)  # what's in the air flies on
+	for t in tops():
+		t.show_frame(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
 	hud.queue_redraw()
 
 
-## Behind the menu: the tops battle forever (spin topped up, never out for long).
+## Behind the menu: the tops battle forever (spin topped up, held in).
 func _demo_step(dt: float) -> void:
-	for t in [you, foe]:
+	for t in tops():
 		if not t.spinning():
 			_demo_launch()
 			return
 		t.spin = t.max_spin * 0.8
-		t.burst = Data.BURST
-	for k in 4:
-		you.step(dt / 4)
-		foe.step(dt / 4)
-		for t in [you, foe]:
-			if t.p.length() > Data.ARENA_R - Data.TOP_R:  # the rim holds them in
-				var n: Vector2 = t.p.normalized()
-				t.p = n * (Data.ARENA_R - Data.TOP_R)
-				t.v -= n * maxf(0.0, t.v.dot(n)) * 1.5
-		_hit_wait = maxf(0.0, _hit_wait - dt / 4)
-		_collide(you, foe)
-	meter = 0
+	_sim(dt, true)
 
 
-## The clash, dt at a time (in small steps): both tops move, the rim, the
-## collision between them, the foe's nudges, how the round ends.
+## The clash, dt at a time: the tops, their gear, how it ends.
 func step(dt: float) -> void:
-	var n := 4
-	for k in n:
-		_substep(dt / n)
-		if mode != "clash":
-			return
-	round_time += dt
-	# the foe nudges at you now and then
-	_foe_think -= dt
-	if _foe_think <= 0.0:
-		_foe_think = 0.5
-		if foe.spinning() and randf() < opponent().aggro * 0.5:
-			var d: Vector2 = (you.p - foe.p).normalized()
-			foe.v += d * Data.NUDGE.speed / foe.mass
-			foe.spin = maxf(1.0, foe.spin - Data.NUDGE.spin * 0.5)
+	_sim(dt, false)
+	fight_time += dt
 	_check_end()
 
 
-func _substep(dt: float) -> void:
-	you.step(dt)
-	foe.step(dt)
-	for t in [you, foe]:
-		_rim(t)
-	_hit_wait = maxf(0.0, _hit_wait - dt)
-	_collide(you, foe)
+func _sim(dt: float, held: bool) -> void:
+	var n := 4
+	for k in n:
+		var h := dt / n
+		for t in tops():
+			t.step(h)
+		for t in tops():
+			_rim(t, held)
+		for key in _pair_wait.keys():
+			_pair_wait[key] -= h
+			if _pair_wait[key] <= 0.0:
+				_pair_wait.erase(key)
+		var all := tops()
+		for i in all.size():
+			for j in range(i + 1, all.size()):
+				_collide(all[i], all[j])
+	_gear(dt)
+	_shots_step(dt)
+	_mines_step(dt)
 
 
 ## At the rim: over it fast enough - out; else it bounces back in.
-func _rim(t) -> void:
+func _rim(t, held := false) -> void:
 	if not t.spinning():
 		return
 	var r: float = t.p.length()
-	var edge: float = Data.ARENA_R - Data.TOP_R
+	var edge: float = Data.ARENA_R - t.radius()
 	if r <= edge:
 		return
 	var n: Vector2 = t.p / r
 	var out: float = t.v.dot(n)
-	if out > Data.OUT_SPEED:
+	if out > Data.OUT_SPEED and not held:
 		t.fly_out()
 		return
 	t.p = n * edge
@@ -367,107 +377,370 @@ func _rim(t) -> void:
 
 
 ## Two tops touching: pushed apart, and if they're closing - a clash: thrown
-## apart (bounce, and harder the more spin and attack), spin lost, burst worn.
+## apart (harder the more spin, blades hit harder), spin lost (less with a
+## guard, more against a heavier top).
 func _collide(a, b) -> void:
 	if not a.spinning() or not b.spinning():
 		return
 	var d: Vector2 = b.p - a.p
 	var dist := d.length()
-	var touch := Data.TOP_R * 2.0
+	var touch: float = a.radius() + b.radius()
 	if dist >= touch or dist < 0.001:
 		return
 	var n := d / dist
-	var push := (touch - dist)
+	var push := touch - dist
 	a.p -= n * push * b.mass / (a.mass + b.mass)
 	b.p += n * push * a.mass / (a.mass + b.mass)
 	var closing: float = (a.v - b.v).dot(n)
-	if closing <= 0.0 or _hit_wait > 0.0:
+	var key := "%d:%d" % [a.get_instance_id(), b.get_instance_id()]
+	if closing <= 0.0 or _pair_wait.has(key):
 		return
-	_hit_wait = 0.08
-	var a_atk: float = a.atk * (Data.RUSH.power if a.rush_time > 0.0 else 1.0)
-	var b_atk: float = b.atk * (Data.RUSH.power if b.rush_time > 0.0 else 1.0)
-	var e: float = (a.bounce + b.bounce) * 0.5
+	_pair_wait[key] = 0.08
+	var e := 0.6
 	var j: float = (1.0 + e) * closing / (1.0 / a.mass + 1.0 / b.mass)
 	a.v -= n * j / a.mass
 	b.v += n * j / b.mass
-	# the spinning edges throw them apart too: more with spin and attack
-	var kick_a: float = (1.6 + 4.4 * b_atk * b.spin / b.max_spin) / a.mass
-	var kick_b: float = (1.6 + 4.4 * a_atk * a.spin / a.max_spin) / b.mass
+	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass
+	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass
 	a.v -= n * kick_a
 	b.v += n * kick_b
 	var hard := closing + (kick_a + kick_b) * 0.5
-	a.spin = maxf(0.0, a.spin - (1.5 + hard * 1.4) * b_atk / a.def)
-	b.spin = maxf(0.0, b.spin - (1.5 + hard * 1.4) * a_atk / b.def)
-	a.burst -= maxf(0.0, hard * b_atk * 6.0 - a.def * 10.0)
-	b.burst -= maxf(0.0, hard * a_atk * 6.0 - b.def * 10.0)
-	if a.spin <= 0.0:
-		a.state = "toppled"
-	if b.spin <= 0.0:
-		b.state = "toppled"
-	meter = mini(Data.RUSH.hits, meter + 1)
+	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass))
+	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass))
 	var at: Vector2 = (a.p + b.p) * 0.5
-	arena.sparks(Vector3(at.x, Data.bowl_height(at.length()), at.y), hard)
-	_shake = clampf(hard * 0.05, 0.0, 0.25)
-	for t in [a, b]:
-		if t.burst <= 0.0 and t.spinning():
-			t.burst_apart()
+	arena.sparks(_at3(at), hard)
+	if a == you or b == you:
+		_shake = clampf(hard * 0.05, 0.0, 0.25)
 
 
+## Spin lost to a hit (a guard blocks some).
+func _hurt(t, amount: float) -> void:
+	t.spin = maxf(0.0, t.spin - amount * (1.0 - t.guard))
+	if t.spin <= 0.0 and t.spinning():
+		t.state = "toppled"
+
+
+func _at3(p: Vector2) -> Vector3:
+	return Vector3(p.x, Data.bowl_height(p.length()), p.y)
+
+
+func _enemies_of(team: int) -> Array:
+	return tops().filter(func(o): return o.team != team and o.spinning())
+
+
+func _nearest(at: Vector2, list: Array):
+	var best = null
+	var bd := INF
+	for o in list:
+		var dd: float = o.p.distance_to(at)
+		if dd < bd:
+			bd = dd
+			best = o
+	return best
+
+
+## Every top's gear, working by itself: missiles fired, mines dropped, the
+## laser burning what it sweeps across, the magnet pulling the nearest in.
+func _gear(dt: float) -> void:
+	for t in tops():
+		if not t.spinning():
+			continue
+		var enemies := _enemies_of(t.team)
+		if enemies.is_empty():
+			continue
+		if t.lv("missiles") > 0:
+			t.missile_wait -= dt
+			if t.missile_wait <= 0.0:
+				t.missile_wait = Data.gear_val("missiles", "every", t.lv("missiles"))
+				_fire(t, _nearest(t.p, enemies))
+		if t.lv("mines") > 0:
+			t.mine_wait -= dt
+			if t.mine_wait <= 0.0:
+				t.mine_wait = Data.gear_val("mines", "every", t.lv("mines"))
+				_drop_mine(t)
+		if t.lv("laser") > 0:
+			var b: Array = t.beam()
+			for o in enemies:
+				if _seg_dist(o.p, b[0], b[1]) < o.radius():
+					_hurt(o, Data.gear_val("laser", "drain", t.lv("laser")) * dt)
+					if randf() < dt * 12.0:
+						arena.sparks(_at3(o.p), 0.5)
+		if t.lv("magnet") > 0:
+			var o = _nearest(t.p, enemies)
+			var d: Vector2 = t.p - o.p
+			if d.length() < Data.GEAR.magnet.range and d.length() > 0.01:
+				o.v += d.normalized() * Data.gear_val("magnet", "pull", t.lv("magnet")) * dt / o.mass
+
+
+static func _seg_dist(q: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var k := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return q.distance_to(a + ab * k)
+
+
+func _fire(t, target) -> void:
+	var dir: Vector2 = (target.p - t.p).normalized().rotated(randf_range(-0.9, 0.9))
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.14, 0.14, 0.14)
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.6, 0.2)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	arena.add_child(mi)
+	var start: Vector2 = t.p + dir * t.radius()
+	mi.position = _at3(start) + Vector3(0, 0.7, 0)
+	shots.append({"p": start, "v": dir * Data.GEAR.missiles.speed, "team": t.team, "target": target,
+		"hit": Data.gear_val("missiles", "hit", t.lv("missiles")), "push": Data.GEAR.missiles.push, "node": mi, "life": 3.0})
+
+
+## Missiles fly, turning towards their target, and hit whatever of the other
+## side they touch.
+func _shots_step(dt: float) -> void:
+	for s in shots:
+		s.life -= dt
+		var target = s.target
+		if target == null or not is_instance_valid(target) or not target.spinning():
+			target = _nearest(s.p, _enemies_of(s.team))
+			s.target = target
+		if target != null:
+			var want: Vector2 = (target.p - s.p).normalized() * Data.GEAR.missiles.speed
+			s.v = s.v.lerp(want, clampf(dt * 3.0, 0.0, 1.0)).normalized() * Data.GEAR.missiles.speed
+		s.p += s.v * dt
+		s.node.position = _at3(s.p) + Vector3(0, 0.7, 0)
+		for o in tops():
+			if o.team != s.team and o.spinning() and o.p.distance_to(s.p) < o.radius():
+				_hurt(o, s.hit)
+				o.v += s.v.normalized() * s.push / o.mass
+				arena.sparks(_at3(s.p), 2.0)
+				s.life = 0.0
+				break
+		if s.p.length() > Data.ARENA_R + 2.0:
+			s.life = 0.0
+		if s.life <= 0.0:
+			s.node.queue_free()
+	shots = shots.filter(func(s): return s.life > 0.0)
+
+
+func _drop_mine(t) -> void:
+	var own := mines.filter(func(m): return m.owner == t)
+	if own.size() >= Data.GEAR.mines.most:
+		own[0].node.queue_free()
+		mines.erase(own[0])
+	var back: Vector2 = -t.v.normalized() if t.v.length() > 0.1 else Vector2.RIGHT
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.18
+	cm.bottom_radius = 0.22
+	cm.height = 0.1
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.2, 0.2, 0.22)
+	mi.material_override = m
+	var blip := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(0.08, 0.05, 0.08)
+	blip.mesh = bb
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(1.0, 0.2, 0.2)
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blip.material_override = bm
+	blip.position = Vector3(0, 0.07, 0)
+	mi.add_child(blip)
+	var at: Vector2 = t.p + back * (t.radius() + 0.3)
+	if at.length() > Data.ARENA_R - 0.3:
+		at = at.normalized() * (Data.ARENA_R - 0.3)
+	mi.position = _at3(at) + Vector3(0, 0.05, 0)
+	arena.add_child(mi)
+	mines.append({"p": at, "team": t.team, "owner": t, "arm": 0.8, "hit": Data.gear_val("mines", "hit", t.lv("mines")),
+		"push": Data.GEAR.mines.push, "node": mi, "gone": false})
+
+
+## Mines arm, then go off under any top of the other side: knocked away, spin lost.
+func _mines_step(dt: float) -> void:
+	for m in mines:
+		m.arm -= dt
+		if m.arm > 0.0:
+			continue
+		m.node.get_child(0).visible = int(Time.get_ticks_msec() / 250) % 2 == 0
+		for o in tops():
+			if o.team != m.team and o.spinning() and o.p.distance_to(m.p) < o.radius() + 0.2:
+				_hurt(o, m.hit)
+				var away: Vector2 = (o.p - m.p).normalized() if o.p.distance_to(m.p) > 0.01 else Vector2.UP
+				o.v += away * m.push / o.mass
+				arena.sparks(_at3(m.p), 4.0)
+				_shake = 0.15
+				m.gone = true
+				m.node.queue_free()
+				break
+	mines = mines.filter(func(m): return not m.gone)
+
+
+## Your top out or stopped: lost. All theirs: won. Too long: the faster spin.
 func _check_end() -> void:
-	var gone := {}
-	for t in [you, foe]:
-		if t.state == "out":
-			gone[t] = "out"
-		elif t.state == "broken":
-			gone[t] = "break"
-		elif t.state == "toppled":
-			gone[t] = "spin"
-	if round_time >= Data.ROUND_TIME and gone.is_empty():  # too long: the one spinning faster
-		gone[you if you.spin < foe.spin else foe] = "spin"
-	if gone.is_empty():
-		return
-	if gone.size() == 2:  # both at once: nobody scores, go again
-		result = "draw"
-		result_you = false
-		mode = "round_end"
-		end_wait = 1.0
-		return
-	var loser = gone.keys()[0]
-	result = gone[loser]
-	result_you = loser == foe
-	points[0 if result_you else 1] += Data.POINTS[result]
-	mode = "round_end"
+	var left := foes.filter(func(f): return f.spinning())
+	if not you.spinning():
+		_end(false, "out" if you.state == "out" else "spin")
+	elif left.is_empty():
+		_end(true, "won")
+	elif fight_time >= Data.FIGHT_TIME:
+		var best := 0.0
+		for f in left:
+			best = maxf(best, f.spin)
+		_end(you.spin > best, "time")
+
+
+func _end(p_won: bool, why: String) -> void:
+	won = p_won
+	result = why
+	mode = "fight_end"
 	end_wait = 1.0
-	if points[0] >= Data.TO_WIN or points[1] >= Data.TO_WIN:
-		result_you = points[0] >= Data.TO_WIN
-		mode = "match_end"
-		end_wait = 1.2
+	if won:
+		gold_won = Data.GOLD.base + Data.GOLD.each * foes.size()
+		gold += gold_won
+	else:
+		hearts -= 1
 
 
-func _next_round() -> void:
-	_start_round()
+# ── Rewards and the shop ──────────────────────────────────────────────────────
+
+func free_slots() -> int:
+	return slots - gear.size()
 
 
-## A match won: three new parts to choose from (or fewer).
+## Everything you could get now: +1 to a stat, gear new (with a free slot,
+## unless any is wanted) or a level up.
+func _pool(need_slot := true) -> Array:
+	var out := []
+	for s in Data.STATS:
+		if stats[s] < Data.STAT_MAX:
+			out.append({"kind": "stat", "id": s, "price": Data.PRICES.stat})
+	for id in Data.GEAR:
+		if gear.has(id):
+			if gear[id] < Data.GEAR_MAX:
+				out.append({"kind": "gear", "id": id, "price": Data.PRICES.upgrade})
+		elif free_slots() > 0 or not need_slot:
+			out.append({"kind": "gear", "id": id, "price": Data.PRICES.gear})
+	return out
+
+
+## A fight won: a pick of three (gear in it when there's room for some).
 func _offer_rewards() -> void:
-	var all: Array = Data.RINGS.keys() + Data.WEIGHTS.keys() + Data.TIPS.keys()
-	var left: Array = all.filter(func(id): return not owned.has(id))
-	left.shuffle()
-	rewards = left.slice(0, 3)
-	if rewards.is_empty():
-		rung += 1
-		_to_garage()
-		return
+	var pool := _pool()
+	pool.shuffle()
+	var gear_ones := pool.filter(func(o): return o.kind == "gear")
+	offers = []
+	if not gear_ones.is_empty():
+		offers.append(gear_ones[0])
+	for o in pool:
+		if offers.size() >= 3:
+			break
+		if not o in offers:
+			offers.append(o)
+	_prefight_look()
 	mode = "reward"
 
 
-func take(id: String) -> void:
-	if mode != "reward" or not id in rewards:
+## Take an offer: the stat up a level, the gear on (or up a level).
+func _apply(o: Dictionary) -> void:
+	match o.kind:
+		"stat":
+			stats[o.id] = mini(Data.STAT_MAX, stats[o.id] + 1)
+		"gear":
+			gear[o.id] = int(gear.get(o.id, 0)) + 1
+		"slot":
+			slots = mini(Data.SLOTS[1], slots + 1)
+		"heart":
+			hearts = mini(Data.HEARTS, hearts + 1)
+
+
+func take(i: int) -> void:
+	if mode != "reward" or i < 0 or i >= offers.size():
 		return
-	owned.append(id)
-	parts[Data.kind_of(id)] = id  # try it straight away
-	rung += 1
-	_to_garage()
+	_apply(offers[i])
+	_next_stage()
+
+
+func _next_stage() -> void:
+	stage = mini(stage + 1, Data.RUN.size() - 1)
+	_to_stage()
+
+
+func _open_shop() -> void:
+	mode = "shop"
+	_prefight_look()
+	var pool := _pool(false)
+	pool.shuffle()
+	offers = []
+	var gear_ones := pool.filter(func(o): return o.kind == "gear")
+	var stat_ones := pool.filter(func(o): return o.kind == "stat")
+	offers.append_array(gear_ones.slice(0, 3))
+	offers.append_array(stat_ones.slice(0, 1))
+	if slots < Data.SLOTS[1]:
+		offers.append({"kind": "slot", "id": "slot", "price": Data.PRICES.slot})
+	if hearts < Data.HEARTS:
+		offers.append({"kind": "heart", "id": "heart", "price": Data.PRICES.heart})
+
+
+## Your top turning in the middle of the bowl, nobody else.
+func _prefight_look() -> void:
+	_clear_fight()
+	you.setup(Data.player_look(stats), gear, 0)
+	you.p = Vector2.ZERO
+	you.spin = 60.0
+
+
+## Whether a shop offer can be bought (enough gold, and room for new gear).
+func can_buy(i: int) -> bool:
+	if i < 0 or i >= offers.size() or offers[i].get("sold", false):
+		return false
+	var o: Dictionary = offers[i]
+	if gold < o.price:
+		return false
+	if o.kind == "gear" and not gear.has(o.id) and free_slots() <= 0:
+		return false
+	if o.kind == "gear" and int(gear.get(o.id, 0)) >= Data.GEAR_MAX:
+		return false
+	if o.kind == "stat" and stats[o.id] >= Data.STAT_MAX:
+		return false
+	return true
+
+
+func buy(i: int) -> void:
+	if mode != "shop" or not can_buy(i):
+		return
+	var o: Dictionary = offers[i]
+	gold -= o.price
+	_apply(o)
+	if o.kind in ["stat", "gear"]:
+		o.sold = true
+	elif o.kind == "slot" and slots >= Data.SLOTS[1]:
+		o.sold = true
+	elif o.kind == "heart" and hearts >= Data.HEARTS:
+		o.sold = true
+	you.setup(Data.player_look(stats), gear, 0)
+	you.spin = 60.0
+
+
+func leave_shop() -> void:
+	if mode == "shop":
+		_next_stage()
+
+
+## Who's in the next fight, e.g. "BRAM + 2 MINIS".
+func foes_text() -> String:
+	var counts := {}
+	var order := []
+	for id in node().get("foes", []):
+		if not counts.has(id):
+			order.append(id)
+		counts[id] = counts.get(id, 0) + 1
+	var bits := []
+	for id in order:
+		var nm: String = Data.FOES[id].name
+		bits.append(nm if counts[id] == 1 else "%d %sS" % [counts[id], nm])
+	return " + ".join(bits)
 
 
 # ── Updates (phones) ─────────────────────────────────────────────────────────
@@ -482,9 +755,9 @@ func _check_update() -> void:
 		update_state = "failed"
 
 
-func _on_release(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_release(result_code: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	var rel := {}
-	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+	if result_code == HTTPRequest.RESULT_SUCCESS and code == 200:
 		rel = Update.read_release(body.get_string_from_utf8())
 	if rel.is_empty():
 		update_state = "failed"
@@ -510,8 +783,8 @@ func _download_update() -> void:
 		update_state = "download_failed"
 
 
-func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or not FileAccess.file_exists(Update.APK):
+func _on_downloaded(result_code: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if result_code != HTTPRequest.RESULT_SUCCESS or code != 200 or not FileAccess.file_exists(Update.APK):
 		update_state = "download_failed"
 		return
 	update_state = "ready"

@@ -1,17 +1,15 @@
 extends Control
 ## Everything on screen that isn't the arena, drawn as pixel art over it: the
-## two tops' spin and points along the top; the garage; the launch's power
-## meter; nudges and RUSH in the clash; how a round ended; the rewards.
-## Taps and swipes go to the game.
+## menu; the run's strip (hearts, gold, which fight); your top before a fight
+## (stats, gear slots) and who's next; the launch's power meter; a spin bar
+## over every top; how a fight ended; the rewards and the shop, each showing
+## what it changes. Taps go to the game.
 
 const Pal = preload("res://scripts/pal.gd")
 const Data = preload("res://scripts/data.gd")
-const TopScript = preload("res://scripts/top.gd")
 
 var game
-var _down_at := Vector2.ZERO
-var _down := false
-const SWIPE := 10.0  # px: a touch that moves this far is a swipe, not a tap
+const NEW := Color(0.45, 0.8, 0.35)  # what an upgrade adds
 
 
 func _ready() -> void:
@@ -20,16 +18,8 @@ func _ready() -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if e.pressed:
-			_down = true
-			_down_at = e.position
-		elif _down:
-			_down = false
-			var moved: Vector2 = e.position - _down_at
-			if moved.length() >= SWIPE and game.mode == "clash" and not game.paused:
-				game.nudge(moved)
-			else:
-				_tap(e.position)
+		if not e.pressed:
+			_tap(e.position)
 		get_viewport().set_input_as_handled()
 
 
@@ -39,20 +29,6 @@ func _size() -> Vector2:
 
 # ── Where things are ─────────────────────────────────────────────────────────
 
-func garage_rows() -> Dictionary:
-	var s := _size()
-	var out := {}
-	for k in Data.KINDS.size():
-		out[Data.KINDS[k]] = Rect2(10, s.y - 118 + k * 22, s.x - 20, 19)
-	return out
-
-
-func fight_button() -> Rect2:
-	var s := _size()
-	return Rect2(s.x * 0.5 - 40, s.y - 27, 80, 20)
-
-
-## The main menu's buttons (CONTINUE only with a run going).
 func menu_buttons() -> Dictionary:
 	var s := _size()
 	var out := {}
@@ -65,39 +41,63 @@ func menu_buttons() -> Dictionary:
 	return out
 
 
-## Top-left in the garage: back to the menu.
+## Top-left before a fight / in the shop: back to the menu.
 func back_button() -> Rect2:
-	return Rect2(4, 4, 34, 14)
+	return Rect2(4, 16, 34, 14)
 
 
-## Under the top bar in a match: pause.
+func panel_rect() -> Rect2:
+	var s := _size()
+	return Rect2(6, s.y - 124, s.x - 12, 120)
+
+
+func slot_rects() -> Array:
+	var pr := panel_rect()
+	var w := floorf((pr.size.x - 16) / 3.0)
+	var out := []
+	for i in Data.SLOTS[1]:
+		out.append(Rect2(pr.position.x + 6 + i * (w + 2), pr.position.y + 54, w, 26))
+	return out
+
+
+func fight_button() -> Rect2:
+	var s := _size()
+	return Rect2(s.x * 0.5 - 40, s.y - 30, 80, 20)
+
+
 func pause_button() -> Rect2:
-	return Rect2(_size().x * 0.5 - 7, 28, 14, 14)
+	return Rect2(_size().x - 18, 16, 14, 14)
 
 
-## The pause panel's buttons.
 func pause_buttons() -> Dictionary:
 	var s := _size()
 	var y := s.y * 0.5 - 30
 	return {
 		"resume": Rect2(s.x * 0.5 - 50, y, 100, 22),
-		"give_up": Rect2(s.x * 0.5 - 50, y + 28, 100, 22),
+		"restart": Rect2(s.x * 0.5 - 50, y + 28, 100, 22),
 		"menu": Rect2(s.x * 0.5 - 50, y + 56, 100, 22),
 	}
-
-
-func rush_button() -> Rect2:
-	var s := _size()
-	return Rect2(s.x - 70, s.y - 34, 60, 24)
 
 
 func reward_rects() -> Array:
 	var s := _size()
 	var out := []
-	var w := floorf((s.x - 24) / 3.0)
-	for i in game.rewards.size():
-		out.append([game.rewards[i], Rect2(8 + i * (w + 4), s.y * 0.5 - 50, w, 100)])
+	var w := floorf((s.x - 16) / 3.0)
+	for i in game.offers.size():
+		out.append(Rect2(4 + i * (w + 4), s.y * 0.5 - 40, w, 120))
 	return out
+
+
+func shop_rects() -> Array:
+	var out := []
+	for i in game.offers.size():
+		out.append(Rect2(8, 74 + i * 30, _size().x - 16, 27))
+	return out
+
+
+func leave_button() -> Rect2:
+	var s := _size()
+	return Rect2(s.x * 0.5 - 40, s.y - 30, 80, 20)
 
 
 func _tap(p: Vector2) -> void:
@@ -105,13 +105,12 @@ func _tap(p: Vector2) -> void:
 		var pb := pause_buttons()
 		if pb.resume.has_point(p):
 			game.pause(false)
-		elif pb.give_up.has_point(p):
-			game.give_up()
+		elif pb.restart.has_point(p):
+			game.restart()
 		elif pb.menu.has_point(p):
-			game.give_up()
 			game.to_menu()
 		return
-	if game.mode in ["aim", "power", "clash", "round_end"] and pause_button().grow(4).has_point(p):
+	if game.mode in ["aim", "power", "clash"] and pause_button().grow(4).has_point(p):
 		game.pause(true)
 		return
 	match game.mode:
@@ -123,36 +122,43 @@ func _tap(p: Vector2) -> void:
 				game.play()
 			elif mb.update.grow(3).has_point(p):
 				game.update_tap()
-		"garage":
+		"prefight":
+			if back_button().grow(3).has_point(p):
+				game.to_menu()
+			elif fight_button().grow(3).has_point(p):
+				game.fight()
+		"reward":
+			var rr := reward_rects()
+			for i in rr.size():
+				if rr[i].has_point(p):
+					game.take(i)
+		"shop":
 			if back_button().grow(3).has_point(p):
 				game.to_menu()
 				return
-			var rows := garage_rows()
-			for kind in rows:
-				if rows[kind].has_point(p):
-					game.cycle(kind)
+			var sr := shop_rects()
+			for i in sr.size():
+				if sr[i].has_point(p):
+					game.buy(i)
 					return
-			if fight_button().has_point(p):
-				game.start_match()
-		"clash":
-			if rush_button().grow(4).has_point(p):
-				game.rush()
-		"reward":
-			for r in reward_rects():
-				if r[1].has_point(p):
-					game.take(r[0])
+			if leave_button().grow(3).has_point(p):
+				game.leave_shop()
 		_:
 			game.tap()
 
 
-# ── Drawing ────────────────────────────────────────────────────────────────────
+# ── Drawing helpers ──────────────────────────────────────────────────────────
 
 func _text(at: Vector2, s: String, col: Color, scale := 1) -> void:
-	Pal.text(self, at, s, col, scale)
+	Pal.text(self, at.round(), s, col, scale)
 
 
 func _mid(y: float, s: String, col: Color, scale := 1) -> void:
-	_text(Vector2(roundf(_size().x * 0.5 - Pal.width(s, scale) * 0.5), y), s, col, scale)
+	_text(Vector2(_size().x * 0.5 - Pal.width(s, scale) * 0.5, y), s, col, scale)
+
+
+func _center(r: Rect2, y: float, s: String, col: Color, scale := 1) -> void:
+	_text(Vector2(r.get_center().x - Pal.width(s, scale) * 0.5, y), s, col, scale)
 
 
 func _paper(r: Rect2, tint := Pal.PAPER) -> void:
@@ -161,10 +167,61 @@ func _paper(r: Rect2, tint := Pal.PAPER) -> void:
 	draw_rect(r, Pal.INK, false, 1.0)
 
 
+func _button(r: Rect2, label: String, tint: Color) -> void:
+	_paper(r, tint)
+	_center(r, r.get_center().y - 3, label, Pal.INK)
+
+
 func _bar(r: Rect2, frac: float, col: Color) -> void:
 	draw_rect(r, Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(frac, 0.0, 1.0)), r.size.y)), col)
 
+
+## Lines of at most w pixels.
+func _wrap(s: String, w: float) -> Array:
+	var out := []
+	var line := ""
+	for word in s.split(" "):
+		var t := word if line == "" else line + " " + word
+		if Pal.width(t) > w and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = t
+	if line != "":
+		out.append(line)
+	return out
+
+
+## A stat's level as pips: lit up to `level`, the next `plus` in green.
+func _pips(at: Vector2, level: int, plus := 0, on := Data.PLAYER_COLOR) -> void:
+	for k in Data.STAT_MAX:
+		var c := Color(0, 0, 0, 0.25)
+		if k < level:
+			c = on
+		elif k < level + plus:
+			c = NEW
+		draw_rect(Rect2(at + Vector2(k * 6, 0), Vector2(5, 5)), c)
+
+
+func _heart(at: Vector2, full: bool) -> void:
+	var c := Pal.RED if full else Color(1, 1, 1, 0.2)
+	draw_rect(Rect2(at + Vector2(0, 1), Vector2(7, 3)), c)
+	draw_rect(Rect2(at + Vector2(1, 0), Vector2(2, 1)), c)
+	draw_rect(Rect2(at + Vector2(4, 0), Vector2(2, 1)), c)
+	draw_rect(Rect2(at + Vector2(1, 4), Vector2(5, 1)), c)
+	draw_rect(Rect2(at + Vector2(2, 5), Vector2(3, 1)), c)
+	draw_rect(Rect2(at + Vector2(3, 6), Vector2(1, 1)), c)
+
+
+func _coin(at: Vector2, n: int) -> void:
+	draw_rect(Rect2(at + Vector2(1, 0), Vector2(4, 6)), Pal.GOLD)
+	draw_rect(Rect2(at + Vector2(0, 1), Vector2(6, 4)), Pal.GOLD)
+	draw_rect(Rect2(at + Vector2(2, 2), Vector2(2, 2)), Pal.GOLD.darkened(0.3))
+	_text(at + Vector2(9, 0), str(n), Pal.GOLD)
+
+
+# ── Drawing ──────────────────────────────────────────────────────────────────
 
 func _draw() -> void:
 	var s := _size()
@@ -172,22 +229,31 @@ func _draw() -> void:
 		"menu":
 			_draw_menu()
 			return
-		"garage":
-			_draw_garage()
-			return
-		"reward":
-			_draw_reward()
-			return
-		"champion":
-			_mid(s.y * 0.4, "CHAMPION", Pal.GOLD, 3)
-			_mid(s.y * 0.4 + 26, "EVERY OPPONENT BEATEN", Pal.PAPER)
+		"run_over":
+			draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.5))
+			_mid(s.y * 0.4, "RUN OVER", Pal.RED, 3)
+			_mid(s.y * 0.4 + 26, "REACHED FIGHT %d OF %d" % [game.stage + 1, Data.RUN.size()], Pal.PAPER)
 			_mid(s.y * 0.4 + 40, "TAP", Pal.PAPER_DARK)
 			return
-	_draw_top_bar()
+		"champion":
+			draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.5))
+			_mid(s.y * 0.4, "CHAMPION", Pal.GOLD, 3)
+			_mid(s.y * 0.4 + 26, "THE WHOLE RUN BEATEN", Pal.PAPER)
+			_mid(s.y * 0.4 + 40, "TAP", Pal.PAPER_DARK)
+			return
+	_draw_strip()
 	match game.mode:
+		"prefight":
+			_draw_prefight()
+		"reward":
+			_draw_reward()
+		"shop":
+			_draw_shop()
 		"aim":
+			_draw_bars()
 			_mid(s.y - 40, "TAP", Pal.PAPER, 2)
 		"power":
+			_draw_bars()
 			var bar := Rect2(20, s.y - 36, s.x - 40, 12)
 			draw_rect(bar.grow(1), Pal.INK)
 			_bar(bar, game.power, Data.PLAYER_COLOR)
@@ -196,19 +262,18 @@ func _draw() -> void:
 			draw_rect(Rect2(z0, bar.position.y - 3, z1 - z0, bar.size.y + 6), Pal.GOLD, false, 1.0)
 			_mid(s.y - 52, "TAP", Pal.PAPER)
 		"clash":
-			_draw_clash()
-		"round_end", "match_end":
-			_draw_clash()
-			var word: String = {"out": "OUT!", "spin": "SPUN OUT", "break": "BREAK!", "draw": "DRAW"}.get(game.result, "")
-			if game.mode == "match_end":
-				word = "YOU WIN" if game.result_you else "YOU LOSE"
-			var col: Color = Pal.GOLD if game.result_you else (Pal.PAPER if game.result == "draw" else Pal.RED)
-			_mid(s.y * 0.36, word, col, 3)
-			if game.mode == "round_end" and game.result != "draw":
-				_mid(s.y * 0.36 + 22, ("+%d YOU" if game.result_you else "+%d " + game.opponent().name) % Data.POINTS[game.result], Pal.PAPER)
+			_draw_bars()
+		"fight_end":
+			_draw_bars()
+			var word: String = "YOU WIN" if game.won else {"out": "OUT!", "spin": "SPUN OUT", "time": "TOO SLOW"}.get(game.result, "YOU LOSE")
+			_mid(s.y * 0.34, word, Pal.GOLD if game.won else Pal.RED, 3)
+			if game.won:
+				_coin(Vector2(s.x * 0.5 - 12, s.y * 0.34 + 22), game.gold_won)
+			elif game.hearts > 0:
+				_mid(s.y * 0.34 + 22, "A HEART LOST. TRY AGAIN", Pal.PAPER)
 			if game.end_wait <= 0.0:
-				_mid(s.y * 0.36 + 36, "TAP", Pal.PAPER_DARK)
-	if game.mode in ["aim", "power", "clash", "round_end"]:
+				_mid(s.y * 0.34 + 36, "TAP", Pal.PAPER_DARK)
+	if game.mode in ["aim", "power", "clash"]:
 		var pr := pause_button()
 		draw_rect(pr, Color(0, 0, 0, 0.45))
 		draw_rect(Rect2(pr.position + Vector2(4, 3), Vector2(2, 8)), Pal.PAPER)
@@ -218,21 +283,40 @@ func _draw() -> void:
 		_mid(s.y * 0.5 - 56, "PAUSED", Pal.PAPER, 2)
 		var pb := pause_buttons()
 		_button(pb.resume, "RESUME", Pal.GOLD)
-		_button(pb.give_up, "GIVE UP", Pal.PAPER_DARK)
+		_button(pb.restart, "RESTART", Pal.PAPER_DARK)
 		_button(pb.menu, "MAIN MENU", Pal.PAPER_DARK)
 
 
-func _button(r: Rect2, label: String, tint: Color) -> void:
-	_paper(r, tint)
-	_text(Vector2(roundf(r.get_center().x - Pal.width(label) * 0.5), roundf(r.get_center().y - 3)), label, Pal.INK)
+## Along the top: hearts, gold, which fight.
+func _draw_strip() -> void:
+	var s := _size()
+	draw_rect(Rect2(0, 0, s.x, 12), Color(0, 0, 0, 0.45))
+	for k in Data.HEARTS:
+		_heart(Vector2(4 + k * 9, 3), game.hearts > k)
+	_coin(Vector2(36, 3), game.gold)
+	var where: String = ("BOSS" if game.node().kind == "boss" else ("SHOP" if game.node().kind == "shop" else "FIGHT")) + " %d/%d" % [game.stage + 1, Data.RUN.size()]
+	_text(Vector2(s.x - 4 - Pal.width(where), 4), where, Pal.PAPER)
 
 
-## The main menu: the name, PLAY (CONTINUE), updates, the version.
+## A spin bar over every top still going.
+func _draw_bars() -> void:
+	var cam: Camera3D = game.arena.camera
+	for t in game.tops():
+		if t.state != "spinning" and t.state != "idle":
+			continue
+		var at: Vector2 = cam.unproject_position(t.global_position + Vector3(0, 1.4 * t.size, 0))
+		var w := roundf(16.0 * t.size) + 4.0
+		var r := Rect2(at.x - w * 0.5, at.y - 4, w, 3)
+		draw_rect(r.grow(1), Pal.INK)
+		_bar(r, t.spin / maxf(1.0, t.max_spin), Data.PLAYER_COLOR if t.team == 0 else Pal.RED)
+
+
+## The main menu.
 func _draw_menu() -> void:
 	var s := _size()
 	draw_rect(Rect2(0, 0, s.x, 64), Color(0, 0, 0, 0.35))
 	_mid(16, "SPINTOP", Pal.GOLD, 3)
-	_mid(42, "LAUNCH. CLASH. KNOCK THEM OUT.", Pal.PAPER)
+	_mid(42, "LAUNCH IT. WATCH IT FIGHT.", Pal.PAPER)
 	var mb := menu_buttons()
 	draw_rect(Rect2(0, mb.values()[0].position.y - 8, s.x, s.y), Color(0, 0, 0, 0.35))
 	if mb.has("continue"):
@@ -242,94 +326,176 @@ func _draw_menu() -> void:
 		_button(mb.play, "PLAY", Pal.GOLD)
 	var u: Rect2 = mb.update
 	draw_rect(u, Pal.PAPER_DARK, false, 1.0)
-	_text(Vector2(roundf(u.get_center().x - Pal.width(game.update_label()) * 0.5), u.position.y + 5), game.update_label(), Pal.PAPER_DARK)
+	_center(u, u.position.y + 5, game.update_label(), Pal.PAPER_DARK)
 	_text(Vector2(4, s.y - 10), "V" + game.Update.current(), Pal.PAPER_DARK)
 
 
-## Along the top: your spin and burst, theirs, and the points each.
-func _draw_top_bar() -> void:
-	var s := _size()
-	var half := floorf(s.x * 0.5)
-	for side in 2:
-		var t = game.you if side == 0 else game.foe
-		var x0: float = 6.0 if side == 0 else half + 4.0
-		var w: float = half - 10.0
-		var name: String = "YOU" if side == 0 else game.opponent().name
-		_text(Vector2(x0, 6), name, Data.PLAYER_COLOR if side == 0 else game.opponent().color)
-		for k in Data.TO_WIN:  # points
-			var lit: bool = game.points[side] > k
-			draw_rect(Rect2(x0 + w - (Data.TO_WIN - k) * 7, 6, 5, 5), Pal.GOLD if lit else Color(1, 1, 1, 0.25))
-		_bar(Rect2(x0, 15, w, 5), t.spin / maxf(1.0, t.max_spin), Pal.PAPER)
-		_bar(Rect2(x0, 22, w, 2), t.burst / Data.BURST, Pal.RED)
-
-
-## In the clash: your nudges left, the rush meter, RUSH when it's full.
-func _draw_clash() -> void:
-	var s := _size()
-	for k in Data.NUDGE.charges:
-		var lit: bool = game.nudges > k
-		draw_rect(Rect2(10 + k * 9, s.y - 22, 6, 6), Data.PLAYER_COLOR if lit else Color(1, 1, 1, 0.2))
-	_bar(Rect2(10, s.y - 12, 60, 4), game.meter / float(Data.RUSH.hits), Pal.GOLD)
-	if game.can_rush():
-		var r := rush_button()
-		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
-		_paper(r, Pal.GOLD.lerp(Pal.PAPER, pulse * 0.5))
-		_text(r.position + Vector2(r.size.x * 0.5 - Pal.width("RUSH", 2) * 0.5, 7), "RUSH", Pal.INK, 2)
-
-
-## The garage: who's next, your parts (tap a row for the next you own), what
-## they add up to, FIGHT.
-func _draw_garage() -> void:
-	var s := _size()
-	_mid(10, "GARAGE", Pal.GOLD, 2)
+func _back() -> void:
 	var bb := back_button()
 	draw_rect(bb, Color(0, 0, 0, 0.45))
 	_text(bb.position + Vector2(4, 4), "< MENU", Pal.PAPER)
-	_mid(30, "NEXT: " + game.opponent().name + " - %d OF %d" % [game.rung + 1, Data.OPPONENTS.size()], Pal.PAPER)
-	var rows := garage_rows()
-	var panel := Rect2(6, rows.ring.position.y - 46, s.x - 12, s.y - rows.ring.position.y + 42)
-	_paper(panel)
-	var st: Dictionary = TopScript.stats_of(game.parts)
-	var y: float = panel.position.y + 6
-	var bx: float = panel.position.x + 52
-	for k in st:
-		_text(Vector2(panel.position.x + 6, y), k, Pal.PENCIL)
-		_bar(Rect2(bx, y, panel.size.x - 62, 5), st[k], Data.PLAYER_COLOR.darkened(0.15))
-		y += 10
-	for kind in rows:
-		var r: Rect2 = rows[kind]
-		draw_rect(r, Pal.PAPER_DARK)
-		draw_rect(r, Pal.INK, false, 1.0)
-		_text(r.position + Vector2(4, 7), kind.to_upper(), Pal.PENCIL)
-		var part: Dictionary = Data.part(kind, game.parts[kind])
-		_text(r.position + Vector2(52, 7), part.name.to_upper(), Pal.INK)
-		var n: int = game.owned.filter(func(id): return Data.kind_of(id) == kind).size()
-		if n > 1:
-			_text(Vector2(r.end.x - 14, r.position.y + 7), ">", Pal.INK)
+
+
+## Before a fight: who's next, your top (stats, slots), FIGHT.
+func _draw_prefight() -> void:
+	_back()
+	var boss: bool = game.node().kind == "boss"
+	_mid(36, "BOSS" if boss else "NEXT FIGHT", Pal.RED if boss else Pal.GOLD, 2)
+	_mid(54, game.foes_text(), Pal.PAPER)
+	_draw_top_panel()
 	var f := fight_button()
 	_paper(f, Pal.GOLD)
-	_text(f.position + Vector2(f.size.x * 0.5 - Pal.width("FIGHT", 2) * 0.5, 4), "FIGHT", Pal.INK, 2)
+	_center(f, f.position.y + 4, "FIGHT", Pal.INK, 2)
 
 
-## A part won: three to choose from.
+## Your top: its three stats and its gear slots.
+func _draw_top_panel() -> void:
+	var pr := panel_rect()
+	_paper(pr)
+	var y := pr.position.y + 6
+	for st in Data.STATS:
+		var lvl: int = game.stats[st]
+		_text(Vector2(pr.position.x + 6, y), Data.STAT_NAMES[st], Pal.PENCIL)
+		_pips(Vector2(pr.position.x + 50, y), lvl)
+		var num: Array = Data.stat_number(st, lvl)
+		var txt: String = num[0] + " " + num[1]
+		_text(Vector2(pr.end.x - 6 - Pal.width(txt), y), txt, Pal.PENCIL)
+		y += 10
+	_text(Vector2(pr.position.x + 6, pr.position.y + 44), "GEAR", Pal.PENCIL)
+	var ids: Array = game.gear.keys()
+	var sr := slot_rects()
+	for i in sr.size():
+		var r: Rect2 = sr[i]
+		if i >= game.slots:
+			draw_rect(r, Color(0, 0, 0, 0.08))
+			draw_rect(r, Pal.PAPER_DARK, false, 1.0)
+			_center(r, r.position.y + 10, "LOCKED", Pal.PAPER_DARK)
+		elif i < ids.size():
+			draw_rect(r, Pal.PAPER_DARK)
+			draw_rect(r, Pal.INK, false, 1.0)
+			_center(r, r.position.y + 5, Data.GEAR[ids[i]].name, Pal.INK)
+			_center(r, r.position.y + 15, "LV%d" % game.gear[ids[i]], Pal.PENCIL)
+		else:
+			draw_rect(r, Pal.INK, false, 1.0)
+			_center(r, r.position.y + 10, "EMPTY", Pal.PENCIL)
+
+
+## What an offer is called and what it does / changes, as lines:
+## [text, colour] each.
+func _offer_lines(o: Dictionary, w: float) -> Array:
+	var out := []
+	match o.kind:
+		"stat":
+			var lvl: int = game.stats[o.id]
+			var a: Array = Data.stat_number(o.id, lvl)
+			var b: Array = Data.stat_number(o.id, lvl + 1)
+			out.append(["LV%d>%d" % [lvl, lvl + 1], NEW])
+			out.append([a[0], Pal.PENCIL])
+			out.append([a[1] + ">" + b[1], Pal.INK])
+		"gear":
+			var lvl: int = int(game.gear.get(o.id, 0))
+			if lvl == 0:
+				out.append(["NEW", NEW])
+				for line in _wrap(Data.GEAR[o.id].line, w):
+					out.append([line, Pal.PENCIL])
+			else:
+				out.append(["LV%d>%d" % [lvl, lvl + 1], NEW])
+			for pair in Data.gear_lines(o.id, lvl, lvl + 1):
+				out.append([pair[0], Pal.PENCIL])
+				out.append([pair[1], Pal.INK])
+		"slot":
+			out.append(["ONE MORE GEAR", Pal.PENCIL])
+			out.append(["%d>%d SLOTS" % [game.slots, game.slots + 1], Pal.INK])
+		"heart":
+			out.append(["A HEART BACK", Pal.PENCIL])
+	return out
+
+
+func _offer_name(o: Dictionary) -> String:
+	match o.kind:
+		"stat":
+			return "+1 " + Data.STAT_NAMES[o.id]
+		"gear":
+			return Data.GEAR[o.id].name
+		"slot":
+			return "+1 SLOT"
+	return "+1 HEART"
+
+
+## A fight won: pick one of three. Each card shows what it changes.
 func _draw_reward() -> void:
 	var s := _size()
-	_mid(s.y * 0.5 - 76, "A NEW PART", Pal.GOLD, 2)
-	for r in reward_rects():
-		var id: String = r[0]
-		var rc: Rect2 = r[1]
-		_paper(rc)
-		var kind := Data.kind_of(id)
-		var part: Dictionary = Data.part(kind, id)
-		_text(rc.position + Vector2(4, 4), kind.to_upper(), Pal.PENCIL)
-		_text(rc.position + Vector2(4, 13), part.name.to_upper(), Pal.INK)
-		var lines := []
-		match kind:
-			"ring":
-				lines = ["ATTACK %.1f" % part.atk, "DEFENCE %.1f" % part.def, "BOUNCE %.1f" % part.bounce]
-			"weight":
-				lines = ["MASS %.2f" % part.mass, "STAMINA %.2f" % part.stamina]
-			"tip":
-				lines = ["GRIP %.1f" % part.grip, "DRIVE %.1f" % part.drive, "DRAIN %.2f" % part.drain]
-		for k in lines.size():
-			_text(rc.position + Vector2(4, 28 + k * 8), lines[k], Pal.PENCIL)
+	_mid(s.y * 0.5 - 70, "PICK ONE", Pal.GOLD, 2)
+	var rr := reward_rects()
+	for i in rr.size():
+		var o: Dictionary = game.offers[i]
+		var r: Rect2 = rr[i]
+		_paper(r)
+		_center(r, r.position.y + 5, _offer_name(o), Pal.INK)
+		draw_rect(Rect2(r.position.x + 4, r.position.y + 13, r.size.x - 8, 1), Pal.PAPER_DARK)
+		var y := r.position.y + 18
+		if o.kind == "stat":
+			_pips(Vector2(r.get_center().x - 24, y), game.stats[o.id], 1)
+			y += 10
+		for line in _offer_lines(o, r.size.x - 8):
+			_center(r, y, line[0], line[1])
+			y += 9
+
+
+## The shop: rows to buy (each shows what it changes), LEAVE.
+func _draw_shop() -> void:
+	var s := _size()
+	_back()
+	_mid(36, "SHOP", Pal.GOLD, 2)
+	_mid(54, "TAP TO BUY", Pal.PAPER_DARK)
+	var sr := shop_rects()
+	for i in sr.size():
+		var o: Dictionary = game.offers[i]
+		var r: Rect2 = sr[i]
+		var sold: bool = o.get("sold", false)
+		var ok: bool = game.can_buy(i)
+		_paper(r, Pal.PAPER if ok else Pal.PAPER_DARK)
+		var ink := Pal.INK if not sold else Pal.PENCIL
+		_text(r.position + Vector2(5, 5), _offer_name(o), ink)
+		var bits := []
+		for line in _offer_lines(o, 999):
+			if line[1] == Pal.INK and not bits.is_empty():  # a number: with its name
+				bits[-1] = bits[-1] + " " + line[0]
+			else:
+				bits.append(line[0])
+		var need := ""
+		if not sold and o.kind == "gear" and not game.gear.has(o.id) and game.free_slots() <= 0:
+			need = "NO SLOT"
+		var room: float = r.size.x - 10 - (Pal.width(need) + 6 if need != "" else 0)
+		var detail := ""
+		for b in bits:  # whole words only, as many as fit
+			var t: String = b if detail == "" else detail + "  " + b
+			if Pal.width(t) > room:
+				break
+			detail = t
+		_text(r.position + Vector2(5, 16), detail, Pal.PENCIL)
+		if sold:
+			_text(Vector2(r.end.x - 5 - Pal.width("SOLD"), r.position.y + 10), "SOLD", Pal.PENCIL)
+		else:
+			if need != "":
+				_text(Vector2(r.end.x - 5 - Pal.width(need), r.position.y + 16), need, Pal.RED)
+			_coin(Vector2(r.end.x - 26, r.position.y + 5), o.price)
+	_draw_top_panel_small()
+	var lb := leave_button()
+	_button(lb, "LEAVE", Pal.GOLD)
+
+
+## In the shop, under the rows: your stats and gear in one line each.
+func _draw_top_panel_small() -> void:
+	var s := _size()
+	var y := s.y - 62
+	var x := 8.0
+	for st in Data.STATS:
+		_text(Vector2(x, y), Data.STAT_NAMES[st], Pal.PAPER_DARK)
+		_text(Vector2(x + Pal.width(Data.STAT_NAMES[st]) + 3, y), str(game.stats[st]), Pal.PAPER)
+		x += Pal.width(Data.STAT_NAMES[st]) + 16
+	var bits := []
+	for id in game.gear:
+		bits.append("%s %d" % [Data.GEAR[id].name, game.gear[id]])
+	var line := "GEAR %d/%d: " % [game.gear.size(), game.slots] + ("  ".join(bits) if not bits.is_empty() else "NONE")
+	_text(Vector2(8, y + 10), line, Pal.PAPER_DARK)

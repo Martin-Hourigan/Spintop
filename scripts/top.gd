@@ -1,124 +1,170 @@
 extends Node3D
-## One spinning top: its parts (ring, weight, tip), what they add up to, how
-## it moves on the bowl by itself (the slope, its tip's grip and drive, its
-## spin running down) and how it looks (spinning, wobbling as it slows,
-## toppling, flying out, bursting apart).
+## One spinning top: how it's built (its look: mass, spin, size, colour; its
+## gear), how it moves on the bowl by itself (the slope, its drive, grip, spin
+## running down), and how it looks (spinning, wobbling as it slows, toppling,
+## flying out) - its gear on it, a laser's beam sweeping round.
 
 const Data = preload("res://scripts/data.gd")
 
-var parts := {}
-var color := Color.WHITE
+var team := 0  # 0 yours, 1 theirs
+var nick := ""
+var gear := {}  # id -> level
 var p := Vector2.ZERO  # where it is on the bowl (x, z)
 var v := Vector2.ZERO
 var spin := 0.0
 var max_spin := 100.0
-var burst := Data.BURST
-var state := "idle"  # idle, spinning, out, toppled, broken
-var rush_time := 0.0  # rushing: hits harder for a moment
+var state := "idle"  # idle, spinning, out, toppled
 var mass := 1.0
-var atk := 1.0
-var def := 1.0
-var bounce := 0.6
-var grip := 1.0
+var drain := 4.0
 var drive := 1.0
-var drain := 1.0
-var stamina := 1.0
+var size := 1.0
+var color := Color.WHITE
+var atk := 1.0  # blades: hits harder
+var reach := 0.0  # blades: reaches further
+var guard := 0.0  # guard: this much less spin lost to hits
+var missile_wait := 1.0
+var mine_wait := 1.5
+var laser_a := 0.0  # where its laser points
 
-var _body: Node3D  # turns with the spin
 var _tilt: Node3D  # leans as it wobbles
+var _body: Node3D  # turns with the spin
+var _beam: MeshInstance3D
 var _angle := 0.0
 var _wobble := 0.0
-var _fly := Vector3.ZERO  # flying out / falling
-var _y := 0.0
-var _pieces: Array = []  # bursting: [node, velocity, spin]
+var _fly := Vector3.ZERO
 
 
-func build(p_parts: Dictionary, p_color: Color) -> void:
-	parts = p_parts.duplicate()
-	color = p_color
-	var ring: Dictionary = Data.RINGS[parts.ring]
-	var weight: Dictionary = Data.WEIGHTS[parts.weight]
-	var tip: Dictionary = Data.TIPS[parts.tip]
-	mass = weight.mass
-	stamina = weight.stamina
-	atk = ring.atk
-	def = ring.def
-	bounce = ring.bounce
-	grip = tip.grip
-	drive = tip.drive
-	drain = tip.drain
+func radius() -> float:
+	return Data.TOP_R * size + reach
+
+
+func lv(id: String) -> int:
+	return int(gear.get(id, 0))
+
+
+func spinning() -> bool:
+	return state == "spinning"
+
+
+## Built from a look and gear.
+func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> void:
+	team = p_team
+	nick = p_nick
+	mass = look.mass
+	drain = look.drain
+	drive = look.drive
+	max_spin = look.spin
+	size = look.scale
+	color = look.color
+	gear = p_gear.duplicate()
+	atk = Data.gear_val("blades", "atk", lv("blades")) if lv("blades") > 0 else 1.0
+	reach = Data.gear_val("blades", "reach", lv("blades")) if lv("blades") > 0 else 0.0
+	guard = Data.gear_val("guard", "cut", lv("guard")) if lv("guard") > 0 else 0.0
+	missile_wait = randf_range(0.8, 1.6)
+	mine_wait = randf_range(1.0, 2.0)
+	laser_a = randf() * TAU
+	_build(int(look.get("spikes", 6)))
+	state = "idle"
+	spin = 0.0
+	v = Vector2.ZERO
+	_fly = Vector3.ZERO
+	visible = true
+
+
+func _build(spikes: int) -> void:
 	for c in get_children():
 		c.free()
 	_tilt = Node3D.new()
-	_tilt.scale = Vector3.ONE * Data.TOP_SCALE
+	_tilt.scale = Vector3.ONE * Data.TOP_SCALE * size
 	add_child(_tilt)
 	_body = Node3D.new()
 	_tilt.add_child(_body)
-	_pieces.clear()
-	# the tip, the weight disc, the ring, a cap
-	var tip_mesh := CylinderMesh.new()
-	tip_mesh.top_radius = 0.16
-	tip_mesh.bottom_radius = {"needle": 0.01, "ball": 0.07, "flat": 0.13, "rubber": 0.15}[parts.tip]
-	tip_mesh.height = 0.24
-	_add(tip_mesh, Vector3(0, 0.12, 0), Color(0.15, 0.15, 0.17) if parts.tip == "rubber" else Color(0.75, 0.75, 0.8))
-	if parts.tip == "ball":
-		var ball := SphereMesh.new()
-		ball.radius = 0.08
-		ball.height = 0.16
-		_add(ball, Vector3(0, 0.06, 0), Color(0.75, 0.75, 0.8))
+	var steel := Color(0.75, 0.75, 0.8)
+	var tip := CylinderMesh.new()
+	tip.top_radius = 0.16
+	tip.bottom_radius = 0.05
+	tip.height = 0.24
+	_add(tip, Vector3(0, 0.12, 0), steel)
 	var disc := CylinderMesh.new()
-	disc.top_radius = weight.size
-	disc.bottom_radius = weight.size
-	disc.height = weight.thick
-	_add(disc, Vector3(0, 0.24 + weight.thick * 0.5, 0), Color(0.55, 0.56, 0.6))
-	var ring_y: float = 0.26 + weight.thick + 0.07
-	match ring.shape:
-		"spiky":
-			var core := CylinderMesh.new()
-			core.top_radius = 0.42
-			core.bottom_radius = 0.46
-			core.height = 0.14
-			_add(core, Vector3(0, ring_y, 0), color)
-			for k in int(ring.spikes):
-				var spike := BoxMesh.new()
-				spike.size = Vector3(0.2, 0.12, 0.12 if ring.spikes > 6 else 0.16)
-				var a := TAU * k / float(ring.spikes)
-				var node := _add(spike, Vector3(cos(a) * 0.5, ring_y, sin(a) * 0.5), color.darkened(0.35) if k % 2 == 0 else color.lightened(0.25))
-				node.rotation.y = -a
-		"smooth":
-			var shell := SphereMesh.new()
-			shell.radius = 0.55
-			shell.height = 0.3
-			_add(shell, Vector3(0, ring_y, 0), color)
-			for k in 3:
-				var bump := BoxMesh.new()
-				bump.size = Vector3(0.12, 0.08, 0.12)
-				var a2 := TAU * k / 3.0
-				_add(bump, Vector3(cos(a2) * 0.42, ring_y + 0.08, sin(a2) * 0.42), color.darkened(0.4))
-		"dome":
-			var dome := SphereMesh.new()
-			dome.radius = 0.52
-			dome.height = 0.62
-			_add(dome, Vector3(0, ring_y + 0.02, 0), color)
-			for k in 4:
-				var stripe := BoxMesh.new()
-				stripe.size = Vector3(0.08, 0.1, 0.3)
-				var a3 := TAU * k / 4.0
-				var sn := _add(stripe, Vector3(cos(a3) * 0.38, ring_y + 0.18, sin(a3) * 0.38), color.darkened(0.4))
-				sn.rotation.y = -a3
+	disc.top_radius = 0.42
+	disc.bottom_radius = 0.42
+	disc.height = 0.1
+	_add(disc, Vector3(0, 0.29, 0), Color(0.55, 0.56, 0.6))
+	var ring_y := 0.43
+	var core := CylinderMesh.new()
+	core.top_radius = 0.42
+	core.bottom_radius = 0.46
+	core.height = 0.14
+	_add(core, Vector3(0, ring_y, 0), color)
+	for k in spikes:
+		var spike := BoxMesh.new()
+		spike.size = Vector3(0.2, 0.12, 0.15)
+		var a := TAU * k / float(spikes)
+		var node := _add(spike, Vector3(cos(a) * 0.5, ring_y, sin(a) * 0.5), color.darkened(0.35) if k % 2 == 0 else color.lightened(0.25))
+		node.rotation.y = -a
 	var cap := CylinderMesh.new()
 	cap.top_radius = 0.17
 	cap.bottom_radius = 0.19
 	cap.height = 0.06
-	_add(cap, Vector3(0, ring_y + 0.12, 0), Color(0.95, 0.93, 0.88))
+	_add(cap, Vector3(0, ring_y + 0.1, 0), Color(0.95, 0.93, 0.88))
 	var dot := BoxMesh.new()
 	dot.size = Vector3(0.1, 0.03, 0.04)
-	_add(dot, Vector3(0.06, ring_y + 0.16, 0), color.darkened(0.3))
-	state = "idle"
-	spin = 0.0
-	burst = Data.BURST
-	_fly = Vector3.ZERO
-	visible = true
+	_add(dot, Vector3(0.06, ring_y + 0.14, 0), color.darkened(0.3))
+	# its gear, on top
+	var unit := Data.TOP_SCALE * size  # world units to model units
+	var dark := Color(0.2, 0.2, 0.24)
+	if lv("blades") > 0:
+		for k in 3:
+			var blade := BoxMesh.new()
+			var long := 0.3 + reach / unit
+			blade.size = Vector3(long, 0.05, 0.1)
+			var a2 := TAU * k / 3.0 + 0.5
+			var bn := _add(blade, Vector3(cos(a2), 0, sin(a2)) * (0.42 + long * 0.5) + Vector3(0, ring_y + 0.04, 0), Color(0.88, 0.9, 0.95))
+			bn.rotation.y = -a2
+	if lv("guard") > 0:
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.5
+		ring.outer_radius = 0.6
+		_add(ring, Vector3(0, ring_y - 0.08, 0), Color(0.6, 0.62, 0.68))
+	if lv("missiles") > 0:
+		for side in [-1, 1]:
+			var pod := BoxMesh.new()
+			pod.size = Vector3(0.12, 0.1, 0.24)
+			_add(pod, Vector3(side * 0.27, ring_y + 0.13, 0), dark)
+			var nose := BoxMesh.new()
+			nose.size = Vector3(0.08, 0.07, 0.06)
+			_add(nose, Vector3(side * 0.27, ring_y + 0.13, 0.14), Color(1.0, 0.55, 0.2))
+	if lv("laser") > 0:
+		var eye := SphereMesh.new()
+		eye.radius = 0.09
+		eye.height = 0.18
+		_add(eye, Vector3(0, ring_y + 0.2, 0), Color(1.0, 0.2, 0.2))
+		_beam = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 0.05, 0.05)
+		_beam.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.25, 0.2)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_beam.material_override = m
+		add_child(_beam)
+	else:
+		_beam = null
+	if lv("magnet") > 0:
+		for side in [-1, 1]:
+			var arm := BoxMesh.new()
+			arm.size = Vector3(0.07, 0.18, 0.07)
+			_add(arm, Vector3(side * 0.12, ring_y + 0.22, 0.2), Color(0.85, 0.2, 0.2) if side < 0 else Color(0.85, 0.85, 0.9))
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.31, 0.06, 0.07)
+		_add(bar, Vector3(0, ring_y + 0.13, 0.2), dark)
+	if lv("mines") > 0:
+		var hopper := BoxMesh.new()
+		hopper.size = Vector3(0.2, 0.14, 0.2)
+		_add(hopper, Vector3(0, ring_y + 0.14, -0.26), dark)
+		var light := BoxMesh.new()
+		light.size = Vector3(0.06, 0.04, 0.06)
+		_add(light, Vector3(0, ring_y + 0.23, -0.26), Color(1.0, 0.2, 0.2))
 
 
 func _add(mesh: Mesh, at: Vector3, col: Color) -> MeshInstance3D:
@@ -134,25 +180,8 @@ func _add(mesh: Mesh, at: Vector3, col: Color) -> MeshInstance3D:
 	return mi
 
 
-## How its parts add up, 0-1 each, for the garage's bars.
-static func stats_of(p_parts: Dictionary) -> Dictionary:
-	var ring: Dictionary = Data.RINGS[p_parts.ring]
-	var weight: Dictionary = Data.WEIGHTS[p_parts.weight]
-	var tip: Dictionary = Data.TIPS[p_parts.tip]
-	return {
-		"ATTACK": clampf(ring.atk * (0.6 + tip.drive * 0.15) / 1.8, 0.05, 1.0),
-		"DEFENCE": clampf(ring.def * weight.mass / 2.4, 0.05, 1.0),
-		"STAMINA": clampf(weight.stamina / tip.drain / 2.0, 0.05, 1.0),
-		"SPEED": clampf((0.4 + tip.drive) / 4.4, 0.05, 1.0),
-	}
-
-
-func spinning() -> bool:
-	return state == "spinning"
-
-
-## Its own motion for dt: the bowl's slope, its tip's drive and grip, the air,
-## spin running down (faster the faster it goes), a wobble when it's slow.
+## Its own motion for dt: the bowl's slope, its drive, grip and air, spin
+## running down (faster the faster it goes), a wobble when it's slow.
 func step(dt: float) -> void:
 	if state != "spinning":
 		return
@@ -165,35 +194,35 @@ func step(dt: float) -> void:
 	if sf < 0.3:  # slow: it wobbles about
 		acc += Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (0.3 - sf) * 14.0
 	v += acc * dt
-	v *= exp(-(grip * 0.8 + Data.AIR) * dt)
+	v *= exp(-(Data.GRIP * 0.8 + Data.AIR) * dt)
 	p += v * dt
-	spin -= (Data.SPIN_DRAIN * drain / stamina + v.length() * Data.SPEED_DRAIN) * dt
-	rush_time = maxf(0.0, rush_time - dt)
+	spin -= (drain + v.length() * Data.SPEED_DRAIN) * dt
+	if lv("laser") > 0:
+		laser_a = wrapf(laser_a + Data.GEAR.laser.turn * dt, 0.0, TAU)
 	if spin <= 0.0:
 		spin = 0.0
 		state = "toppled"
 
 
+## Where its laser's beam starts and ends (on the bowl, x/z).
+func beam() -> Array:
+	var d := Vector2(cos(laser_a), sin(laser_a))
+	var r := Data.TOP_R * size
+	return [p + d * r, p + d * (r + Data.gear_val("laser", "reach", lv("laser")))]
+
+
 ## How it looks this frame.
 func show_frame(dt: float) -> void:
-	match state:
-		"out":
-			_fly.y -= Data.GRAVITY * dt
-			position += _fly * dt
-			_tilt.rotation.x += dt * 4.0
-			_body.rotation.y += dt * 8.0
-			return
-		"broken":
-			for pc in _pieces:
-				pc[1].y -= Data.GRAVITY * dt
-				pc[0].position += pc[1] * dt
-				pc[0].rotation.x += pc[2] * dt
-				if pc[0].position.y < -2.0:
-					pc[0].visible = false
-			return
+	if _beam:
+		_beam.visible = state == "spinning"
+	if state == "out":
+		_fly.y -= Data.GRAVITY * dt
+		position += _fly * dt
+		_tilt.rotation.x += dt * 4.0
+		_body.rotation.y += dt * 8.0
+		return
 	var sf := spin / max_spin
 	position = Vector3(p.x, Data.bowl_height(p.length()), p.y)
-	# spinning: turned fast (capped, so it doesn't strobe backwards), leaning more as it slows
 	_angle += minf(spin * 0.45, 22.0) * dt
 	_body.rotation.y = _angle
 	_wobble += dt * (4.0 + sf * 6.0)
@@ -205,6 +234,13 @@ func show_frame(dt: float) -> void:
 	if state == "idle":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
+	if _beam and _beam.visible:
+		var b := beam()
+		var mid: Vector2 = (b[0] + b[1]) * 0.5 - p
+		var len: float = (b[1] - b[0]).length()
+		_beam.scale = Vector3(len, 1, 1)
+		_beam.position = Vector3(mid.x, 0.75 * size, mid.y)
+		_beam.rotation.y = -laser_a
 
 
 ## Knocked out over the rim: flies off outward and falls.
@@ -212,18 +248,3 @@ func fly_out() -> void:
 	state = "out"
 	var out := Vector3(v.x, 0, v.y)
 	_fly = out.normalized() * maxf(4.0, out.length()) + Vector3(0, 4.0, 0)
-
-
-## Burst apart: its pieces fly off.
-func burst_apart() -> void:
-	state = "broken"
-	position = Vector3(p.x, Data.bowl_height(p.length()), p.y)
-	for c in _body.get_children():
-		var gp: Vector3 = c.global_position
-		_body.remove_child(c)
-		add_child(c)
-		c.global_position = gp
-		var out := Vector3(c.position.x, 0, c.position.z)
-		if out.length() < 0.05:
-			out = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
-		_pieces.append([c, out.normalized() * randf_range(2.0, 4.0) + Vector3(0, randf_range(3.0, 5.0), 0), randf_range(-12, 12)])

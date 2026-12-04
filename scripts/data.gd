@@ -1,96 +1,156 @@
 extends RefCounted
 ## All the numbers. ALL placeholders.
 ##
-## The arena is a bowl: height K r^2 out to its rim at ARENA_R. A top is a
-## disc of TOP_R. A top going over the rim faster than OUT_SPEED (outward) is
-## out of the arena; slower, it bounces back.
+## The arena is a bowl: height K r^2 out to its rim at ARENA_R. A top going
+## over the rim faster than OUT_SPEED (outward) is out of the arena; slower,
+## it bounces back.
 
 const ARENA_R := 5.0
 const BOWL_K := 0.03
 const GRAVITY := 9.8
 const OUT_SPEED := 1.8
-const TOP_R := 0.7
-const TOP_SCALE := 1.3  # the top's model, bigger than its parts are built
-const SPIN_DRAIN := 3.2  # spin lost a second at full stamina, before speed
-const SPEED_DRAIN := 0.5  # ...and a second for each m/s it moves
+const TOP_R := 0.7  # a top's radius at scale 1
+const TOP_SCALE := 1.3  # the model, bigger than its parts are built
+const SPEED_DRAIN := 0.5  # spin lost a second for each m/s it moves
 const AIR := 0.6  # every top slows by this much (a second) besides its tip's grip
+const GRIP := 1.0
 
 ## The launch: a marker swings round the rim (tap: there), then a power
 ## meter goes up and down (tap: that hard). A pull in PERFECT gets more spin.
 const AIM_SPEED := 1.8  # radians a second
 const POWER_SPEED := 1.4  # meter lengths a second
-const SPIN_LAUNCH := [55.0, 100.0]  # spin from the weakest pull to the strongest
 const PERFECT := [0.84, 0.96]
-const PERFECT_SPIN := 15.0
+const PERFECT_SPIN := 12.0
 const LAUNCH_SPEED := [1.2, 3.6]  # m/s along the rim
+const WEAKEST := 0.55  # the weakest pull spins it this much of its most
 
-## In the clash: a swipe nudges your top (it costs spin; a few a round); hits
-## fill a meter, full - RUSH: a dash at the other one, hitting harder.
-const NUDGE := {"speed": 2.6, "spin": 5.0, "charges": 3, "cooldown": 0.5}
-const RUSH := {"speed": 7.5, "hits": 4, "power": 2.0, "time": 0.6}
+## A fight ends when your top's out or stopped (you lose a heart) or all
+## theirs are (you win). Past FIGHT_TIME: whoever's spinning faster.
+const FIGHT_TIME := 45.0
+const HEARTS := 3
 
-## A round ends when a top's out of the arena (OUT), stops spinning (SPIN) or
-## bursts apart (BREAK). First to TO_WIN points takes the match. A round that
-## runs past ROUND_TIME goes to the one spinning faster.
-const POINTS := {"out": 2, "break": 2, "spin": 1}
-const TO_WIN := 3
-const ROUND_TIME := 40.0
-const BURST := 100.0  # a top's burst meter; big hits wear it down
-
-## Parts. RING: how it hits - atk (hits harder, takes the other's spin), def
-## (loses less), bounce (how hard collisions throw them apart). WEIGHT: mass
-## (hard to move), stamina (spin lasts). TIP: grip (slows it, keeps it in
-## place), drive (pushes it along - races round the bowl), drain (spin lost).
-const RINGS := {
-	"crown": {"name": "Crown", "atk": 1.0, "def": 1.0, "bounce": 0.65, "shape": "spiky", "spikes": 6},
-	"fang": {"name": "Fang", "atk": 1.5, "def": 0.8, "bounce": 0.9, "shape": "spiky", "spikes": 4},
-	"saw": {"name": "Saw", "atk": 1.8, "def": 0.6, "bounce": 1.0, "shape": "spiky", "spikes": 8},
-	"shell": {"name": "Shell", "atk": 0.7, "def": 1.4, "bounce": 0.4, "shape": "smooth"},
-	"dome": {"name": "Dome", "atk": 0.5, "def": 1.8, "bounce": 0.3, "shape": "dome"},
-}
-const WEIGHTS := {
-	"middle": {"name": "Middle", "mass": 1.0, "stamina": 1.0, "size": 0.42, "thick": 0.1},
-	"light": {"name": "Light", "mass": 0.75, "stamina": 0.85, "size": 0.36, "thick": 0.08},
-	"heavy": {"name": "Heavy", "mass": 1.45, "stamina": 0.95, "size": 0.44, "thick": 0.16},
-	"rim": {"name": "Rim", "mass": 1.15, "stamina": 1.4, "size": 0.52, "thick": 0.07},
-}
-const TIPS := {
-	"ball": {"name": "Ball", "grip": 1.0, "drive": 1.2, "drain": 1.0},
-	"needle": {"name": "Needle", "grip": 2.4, "drive": 0.0, "drain": 0.65},
-	"flat": {"name": "Flat", "grip": 0.3, "drive": 3.0, "drain": 1.3},
-	"rubber": {"name": "Rubber", "grip": 0.6, "drive": 4.0, "drain": 1.65},
-}
-const KINDS := ["ring", "weight", "tip"]
-const START := {"ring": "crown", "weight": "middle", "tip": "ball"}
-const START_OWNED := ["crown", "fang", "middle", "ball", "needle"]
-
-## The ladder: opponents in turn, each a set of parts, how hard it launches
-## (power from-to), how often it nudges at you (aggro: chance a second).
-const OPPONENTS := [
-	{"name": "PIP", "ring": "crown", "weight": "light", "tip": "ball", "power": [0.35, 0.7], "aggro": 0.15, "color": Color(0.45, 0.75, 0.4)},
-	{"name": "BRAM", "ring": "shell", "weight": "heavy", "tip": "needle", "power": [0.5, 0.8], "aggro": 0.05, "color": Color(0.4, 0.55, 0.85)},
-	{"name": "VEX", "ring": "fang", "weight": "light", "tip": "flat", "power": [0.55, 0.85], "aggro": 0.35, "color": Color(0.7, 0.4, 0.8)},
-	{"name": "OKKO", "ring": "dome", "weight": "rim", "tip": "needle", "power": [0.65, 0.9], "aggro": 0.1, "color": Color(0.85, 0.75, 0.3)},
-	{"name": "RAZ", "ring": "saw", "weight": "heavy", "tip": "rubber", "power": [0.75, 0.95], "aggro": 0.45, "color": Color(0.85, 0.3, 0.3)},
-]
+## Your top: three stats, each a level 1-STAT_MAX.
+## TIP - how cleanly it spins: the spin it loses a second.
+## WEIGHT - how hard it is to knock about: its mass.
+## LAUNCH - how hard you can launch it: its most spin.
+const STAT_MAX := 8
+const STATS := ["tip", "weight", "launch"]
+const STAT_NAMES := {"tip": "TIP", "weight": "WEIGHT", "launch": "LAUNCH"}
+const START_STATS := {"tip": 1, "weight": 1, "launch": 1}
 const PLAYER_COLOR := Color(0.95, 0.55, 0.2)
 
 
-static func part(kind: String, id: String) -> Dictionary:
-	match kind:
-		"ring":
-			return RINGS[id]
+static func tip_drain(level: int) -> float:
+	return 4.2 * pow(0.86, level - 1)
+
+
+static func weight_mass(level: int) -> float:
+	return 0.85 + 0.15 * (level - 1)
+
+
+static func launch_spin(level: int) -> float:
+	return 70.0 + 10.0 * (level - 1)
+
+
+## A stat's number at a level, for showing: [what it's called, the number].
+static func stat_number(stat: String, level: int) -> Array:
+	match stat:
+		"tip":
+			return ["LOSES", "%.1f/S" % tip_drain(level)]
 		"weight":
-			return WEIGHTS[id]
-	return TIPS[id]
+			return ["MASS", "%.2f" % weight_mass(level)]
+	return ["SPIN", "%d" % int(launch_spin(level))]
 
 
-static func kind_of(id: String) -> String:
-	if RINGS.has(id):
-		return "ring"
-	if WEIGHTS.has(id):
-		return "weight"
-	return "tip"
+static func player_look(stats: Dictionary) -> Dictionary:
+	return {"mass": weight_mass(stats.weight), "drain": tip_drain(stats.tip), "spin": launch_spin(stats.launch),
+		"drive": 1.2, "scale": 1.0, "color": PLAYER_COLOR, "spikes": 6}
+
+
+## Gear: things on top of your top that work by themselves. Each has levels
+## 1-3 (a number per level); one in each slot. SLOTS: you start with one and
+## can buy more.
+const SLOTS := [1, 3]  # start, most
+const GEAR_MAX := 3
+const GEAR := {
+	"missiles": {"name": "MISSILES", "line": "HOMING SHOTS",
+		"every": [2.6, 2.0, 1.5], "hit": [6.0, 8.0, 10.0], "push": 2.2, "speed": 5.5,
+		"show": [["EVERY", "every", "%.1fS"], ["HIT", "hit", "%d"]]},
+	"laser": {"name": "LASER", "line": "A SWEEPING BEAM",
+		"reach": [2.2, 2.7, 3.2], "drain": [10.0, 14.0, 18.0], "turn": 2.2,
+		"show": [["REACH", "reach", "%.1f"], ["BURN", "drain", "%d/S"]]},
+	"blades": {"name": "BLADES", "line": "REACH AND HARDER HITS",
+		"reach": [0.18, 0.26, 0.34], "atk": [1.3, 1.5, 1.7],
+		"show": [["REACH", "reach", "+%.2f"], ["HITS", "atk", "X%.1f"]]},
+	"magnet": {"name": "MAGNET", "line": "PULLS THEM IN",
+		"pull": [1.6, 2.3, 3.0], "range": 4.5,
+		"show": [["PULL", "pull", "%.1f"]]},
+	"mines": {"name": "MINES", "line": "DROPPED BEHIND",
+		"every": [3.0, 2.4, 1.9], "hit": [8.0, 10.0, 12.0], "push": 3.2, "most": 4,
+		"show": [["EVERY", "every", "%.1fS"], ["HIT", "hit", "%d"]]},
+	"guard": {"name": "GUARD", "line": "LOSES LESS TO HITS",
+		"cut": [0.3, 0.45, 0.6],
+		"show": [["BLOCKS", "cut", "%d%%"]]},
+}
+
+
+static func gear_val(id: String, key: String, level: int) -> float:
+	var g: Variant = GEAR[id][key]
+	if typeof(g) == TYPE_ARRAY:
+		return g[clampi(level, 1, GEAR_MAX) - 1]
+	return g
+
+
+## Gear's numbers at a level - or from one level to the next ("2.6S>2.0S"):
+## [what it's called, the number] each.
+static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
+	var out := []
+	for row in GEAR[id].show:
+		var f: String = row[2]
+		var a := gear_val(id, row[1], from_level)
+		var b := gear_val(id, row[1], to_level)
+		if row[1] == "cut":
+			a *= 100.0
+			b *= 100.0
+		var txt: String = f % (int(b) if f.contains("%d") else b)
+		if from_level > 0 and from_level != to_level:
+			txt = (f % (int(a) if f.contains("%d") else a)) + ">" + txt
+		out.append([row[0], txt])
+	return out
+
+
+## The other tops: their look (mass, drain, spin, drive, scale, colour) and gear.
+const FOES := {
+	"mini": {"name": "MINI", "mass": 0.45, "drain": 4.6, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "gear": {}},
+	"pip": {"name": "PIP", "mass": 0.85, "drain": 3.8, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "gear": {}},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 3.8, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"missiles": 1}},
+	"bram": {"name": "BRAM", "mass": 1.5, "drain": 3.0, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 8, "gear": {"guard": 1}},
+	"okko": {"name": "OKKO", "mass": 1.0, "drain": 3.4, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "gear": {"laser": 1}},
+	"vex": {"name": "VEX", "mass": 0.8, "drain": 4.0, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 4, "gear": {"blades": 2}},
+	"miner": {"name": "MINER", "mass": 0.9, "drain": 3.6, "spin": 75.0, "drive": 2.4, "scale": 0.95, "color": Color(0.6, 0.45, 0.3), "spikes": 5, "gear": {"mines": 1}},
+	"raz": {"name": "RAZ", "mass": 2.0, "drain": 2.6, "spin": 120.0, "drive": 0.8, "scale": 1.45, "color": Color(0.85, 0.25, 0.25), "spikes": 8, "gear": {"missiles": 2, "laser": 1, "guard": 1}},
+}
+
+## The run, in order: fights (whose tops), shops, the boss at the end.
+const RUN := [
+	{"kind": "fight", "foes": ["pip"]},
+	{"kind": "fight", "foes": ["mini", "mini", "mini"]},
+	{"kind": "fight", "foes": ["gunner"]},
+	{"kind": "shop"},
+	{"kind": "fight", "foes": ["mini", "mini", "mini", "mini", "mini"]},
+	{"kind": "fight", "foes": ["bram", "mini", "mini"]},
+	{"kind": "fight", "foes": ["okko"]},
+	{"kind": "shop"},
+	{"kind": "fight", "foes": ["vex", "miner"]},
+	{"kind": "fight", "foes": ["gunner", "mini", "mini", "mini", "mini"]},
+	{"kind": "shop"},
+	{"kind": "boss", "foes": ["raz"]},
+]
+
+## Gold for a fight won: a base and some for each top in it.
+const GOLD := {"base": 6, "each": 2}
+## The shop's prices.
+const PRICES := {"gear": 14, "upgrade": 10, "stat": 9, "slot": 15, "heart": 8}
 
 
 ## The bowl's height at r from its middle.

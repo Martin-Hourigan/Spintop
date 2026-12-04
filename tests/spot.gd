@@ -25,109 +25,217 @@ func frames(n: int) -> void:
 		await process_frame
 
 
-func _run() -> void:
-	await frames(2)
-	check(g.mode == "menu" and not g.run_going, "it opens on the main menu (no run to continue)")
-	await frames(30)
-	check(g.you.spinning() and g.foe.spinning(), "  two tops battle behind it")
-	check(g.hud.menu_buttons().has("update") and not g.hud.menu_buttons().has("continue"), "  PLAY and the update button, no CONTINUE")
-	g.hud._tap(g.hud.menu_buttons().play.get_center())
-	check(g.mode == "garage" and g.owned.size() == Data.START_OWNED.size(), "PLAY: the garage, with the parts you start with")
-	g.hud._tap(g.hud.back_button().get_center())
-	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: back to the menu, now with CONTINUE")
-	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
-	check(g.mode == "garage", "  CONTINUE: the garage again")
-	g.cycle("ring")
-	check(g.parts.ring == "fang", "  a ring row tapped: the next ring you own", g.parts.ring)
-	g.cycle("ring")
-	check(g.parts.ring == "crown", "  ...and round again")
-	# the launch
-	g.start_match()
-	check(g.mode == "aim", "FIGHT: aim (a marker round the rim)")
-	g.hud._tap(g.hud.pause_button().get_center())
-	check(g.paused, "  the pause button: paused")
-	var a0: float = g.aim
-	await frames(5)
-	check(g.aim == a0, "  ...everything stopped")
-	g.hud._tap(g.hud.pause_buttons().resume.get_center())
-	check(not g.paused and g.mode == "aim", "  RESUME: back to it")
+## Straight into the clash of the fight now.
+func _launch() -> void:
+	g.fight()
 	g.tap()
-	check(g.mode == "power", "  tap: the power meter")
 	g.power = 0.9
 	g.tap()
-	check(g.mode == "clash" and g.you.spinning() and g.foe.spinning(), "  tap: both launched, spinning")
-	check(g.perfect and g.you.spin > g.foe.spin - 50.0, "  a pull in the sweet zone: perfect, more spin")
-	# the tops move about the bowl by themselves, spin running down
-	var p0: Vector2 = g.you.p
-	var s0: float = g.you.spin
-	for k in 30:
-		g.step(1.0 / 60.0)
-	check(g.you.p != p0 and g.you.spin < s0, "  in the clash they move, spin running down")
-	# a collision: thrown apart, spin lost
-	g.you.p = Vector2(-0.5, 0)
-	g.you.v = Vector2(2, 0)
-	g.foe.p = Vector2(0.5, 0)
-	g.foe.v = Vector2(-2, 0)
-	var ys: float = g.you.spin
-	var fs: float = g.foe.spin
-	g._hit_wait = 0.0
-	g._collide(g.you, g.foe)
-	check(g.you.v.x < 0 and g.foe.v.x > 0 and g.you.spin < ys and g.foe.spin < fs and g.meter == 1, "  a clash: thrown apart, spin lost, the rush meter fills")
-	# a nudge
-	var n0: int = g.nudges
+
+
+func _run() -> void:
+	await frames(2)
+	check(g.mode == "menu" and not g.run_going, "it opens on the main menu")
+	await frames(30)
+	check(g.you.spinning() and g.foes.size() == 1 and g.foes[0].spinning(), "  two tops battle behind it")
+	g.hud._tap(g.hud.menu_buttons().play.get_center())
+	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "PLAY: the first fight's screen")
+	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear.is_empty(), "  your top: stats at 1, one empty slot")
+	check(g.foes.size() == 1 and g.foes_text() == "PIP", "  who's next shown", g.foes_text())
+	g.hud._tap(g.hud.back_button().get_center())
+	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
+	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
+	check(g.mode == "prefight", "  CONTINUE: back to it")
+	g.hud._tap(g.hud.fight_button().get_center())
+	check(g.mode == "aim", "FIGHT: aim")
+	g.tap()
+	g.power = 0.9
+	g.tap()
+	check(g.mode == "clash" and g.you.spinning() and g.foes[0].spinning() and g.perfect, "  aim, power (in the gold): launched, perfect")
+	# the stats do what they say
+	var lo := Data.player_look({"tip": 1, "weight": 1, "launch": 1})
+	var hi := Data.player_look({"tip": 5, "weight": 5, "launch": 5})
+	check(hi.drain < lo.drain and hi.mass > lo.mass and hi.spin > lo.spin, "TIP loses less spin, WEIGHT is heavier, LAUNCH spins more")
+	# pause
+	g.hud._tap(g.hud.pause_button().get_center())
+	var t0: float = g.fight_time
+	await frames(4)
+	check(g.paused and g.fight_time == t0, "the pause button: everything stops")
+	g.hud._tap(g.hud.pause_buttons().resume.get_center())
+	check(not g.paused, "  RESUME")
+	# gear: missiles
+	g.gear = {"missiles": 1}
+	g.slots = 1
+	g._prefight()
+	_launch()
+	g.you.missile_wait = 0.0
+	g.you.p = Vector2(-2, 0)
 	g.you.v = Vector2.ZERO
-	g.nudge(Vector2(1, 0))
-	check(g.you.v.x > 0 and g.nudges == n0 - 1, "  a swipe: a nudge that way (one fewer left)")
-	# out over the rim
-	g.foe.state = "spinning"
-	g.foe.p = Vector2(Data.ARENA_R - Data.TOP_R + 0.01, 0)
-	g.foe.v = Vector2(Data.OUT_SPEED + 1.0, 0)
-	g._rim(g.foe)
-	check(g.foe.state == "out", "over the rim fast: out of the arena")
-	g.you.state = "spinning"
-	g._check_end()
-	check(g.mode == "round_end" and g.result == "out" and g.points[0] == Data.POINTS.out, "  the round: OUT, your points", str(g.points))
-	# slow at the rim: it bounces back
-	g.you.state = "spinning"
-	g.you.p = Vector2(Data.ARENA_R - Data.TOP_R + 0.01, 0)
-	g.you.v = Vector2(Data.OUT_SPEED - 1.0, 0)
-	g._rim(g.you)
-	check(g.you.spinning() and g.you.v.x < 0, "  slower at the rim: it bounces back in")
-	# spin out, the match
-	g.end_wait = 0.0
-	g.tap()
-	check(g.mode == "aim", "tap: the next round")
-	g.tap()
-	g.tap()
-	g.foe.spin = 0.01
+	g.foes[0].p = Vector2(2, 0)
+	g.foes[0].v = Vector2.ZERO
+	g._gear(0.01)
+	check(g.shots.size() == 1, "MISSILES: one fired")
+	var s0: float = g.foes[0].spin
+	for k in 90:
+		g.you.p = Vector2(-2, 0)
+		g.foes[0].p = Vector2(2, 0)
+		g.foes[0].v = Vector2.ZERO
+		g._shots_step(1.0 / 60.0)
+		if g.shots.is_empty():
+			break
+	check(g.shots.is_empty() and g.foes[0].spin < s0 - 4.0, "  it homes in and hits: spin lost", "%.1f > %.1f" % [s0, g.foes[0].spin])
+	# laser
+	g.gear = {"laser": 1}
+	g._prefight()
+	_launch()
+	g.you.p = Vector2(0, 0)
+	g.you.laser_a = 0.0
+	g.foes[0].p = Vector2(2.0, 0)
+	var s1: float = g.foes[0].spin
+	g._gear(0.5)
+	check(g.foes[0].spin < s1 - 3.0, "LASER: its beam burns what it's across", "%.1f > %.1f" % [s1, g.foes[0].spin])
+	g.you.laser_a = PI * 0.5
+	s1 = g.foes[0].spin
+	g._gear(0.5)
+	check(g.foes[0].spin == s1, "  pointing away: nothing")
+	# mines
+	g.gear = {"mines": 1}
+	g._prefight()
+	_launch()
+	g.you.mine_wait = 0.0
+	g.you.p = Vector2(0, 0)
+	g.you.v = Vector2(1, 0)
+	g._gear(0.01)
+	check(g.mines.size() == 1 and g.mines[0].p.x < 0.0, "MINES: one dropped behind")
+	g.foes[0].p = g.mines[0].p
+	g.foes[0].v = Vector2.ZERO
+	var s2: float = g.foes[0].spin
+	g._mines_step(0.5)
+	check(g.mines.size() == 1, "  not armed yet: nothing")
+	g._mines_step(0.5)
+	check(g.mines.is_empty() and g.foes[0].spin < s2 and g.foes[0].v.length() > 1.0, "  armed: it goes off under them")
+	# magnet
+	g.gear = {"magnet": 1}
+	g._prefight()
+	_launch()
+	g.you.p = Vector2(0, 0)
+	g.foes[0].p = Vector2(3, 0)
+	g.foes[0].v = Vector2.ZERO
+	g._gear(0.5)
+	check(g.foes[0].v.x < 0.0, "MAGNET: pulls the nearest one in")
+	# blades and guard
+	var plain = TopScript.new()
+	plain.setup(Data.player_look(g.stats), {}, 0)
+	var bladed = TopScript.new()
+	bladed.setup(Data.player_look(g.stats), {"blades": 1, "guard": 1}, 0)
+	check(bladed.radius() > plain.radius() and bladed.atk > plain.atk and bladed.guard > 0.0, "BLADES reach further, hit harder; GUARD blocks")
+	plain.spin = 50.0
+	bladed.spin = 50.0
+	plain.state = "spinning"
+	bladed.state = "spinning"
+	g._hurt(plain, 10.0)
+	g._hurt(bladed, 10.0)
+	check(bladed.spin > plain.spin, "  a guarded top loses less to the same hit")
+	plain.free()
+	bladed.free()
+	# a swarm
+	g.gear = {}
+	g.stage = 1
+	g._prefight()
+	check(g.foes.size() == 3 and g.foes_text() == "3 MINIS", "a swarm: 3 little tops", g.foes_text())
+	_launch()
+	for f in g.foes:
+		f.state = "out"
 	g.step(1.0 / 60.0)
-	check(g.result == "spin" and g.mode == "match_end" and g.result_you, "  their spin runs out: a point - 3: the match is yours", str(g.points))
+	check(g.mode == "fight_end" and g.won and g.gold == Data.GOLD.base + Data.GOLD.each * 3, "  all of theirs out: won, gold", str(g.gold))
 	g.end_wait = 0.0
 	g.tap()
-	check(g.mode == "reward" and g.rewards.size() == 3, "won: three parts to choose from")
-	var pick: String = g.rewards[0]
-	g.take(pick)
-	check(g.owned.has(pick) and g.rung == 1 and g.mode == "garage" and g.parts[Data.kind_of(pick)] == pick, "  one taken: yours (and on), the next opponent", pick)
-	# a burst
-	g.start_match()
+	check(g.mode == "reward" and g.offers.size() == 3 and g.offers.any(func(o): return o.kind == "gear"), "  a pick of three (gear among it)")
+	var i_stat := -1
+	for i in g.offers.size():
+		if g.offers[i].kind == "stat":
+			i_stat = i
+	if i_stat >= 0:
+		var st: String = g.offers[i_stat].id
+		var before: int = g.stats[st]
+		g.take(i_stat)
+		check(g.stats[st] == before + 1 and g.stage == 2 and g.mode == "prefight", "  a stat taken: up a level, the next fight", st)
+	else:
+		var gid: String = g.offers[0].id
+		g.take(0)
+		check(g.gear.has(gid) and g.stage == 2, "  gear taken: on, the next fight", gid)
+	# losing
+	_launch()
+	var h0: int = g.hearts
+	g.you.state = "out"
+	g.step(1.0 / 60.0)
+	check(g.mode == "fight_end" and not g.won and g.hearts == h0 - 1, "your top out: lost, a heart gone")
+	g.end_wait = 0.0
 	g.tap()
+	check(g.mode == "prefight" and g.stage == 2, "  tap: the same fight again")
+	g.hearts = 1
+	_launch()
+	g.you.spin = 0.01
+	g.step(1.0 / 60.0)
+	g.end_wait = 0.0
 	g.tap()
-	g.foe.burst = 1.0
-	g.you.p = Vector2(-0.5, 0)
-	g.you.v = Vector2(4, 0)
-	g.foe.p = Vector2(0.5, 0)
-	g.foe.v = Vector2(-4, 0)
-	g._hit_wait = 0.0
-	g._collide(g.you, g.foe)
-	g._check_end()
-	check(g.foe.state == "broken" and g.result == "break", "a hard hit on a worn top: it bursts apart (BREAK)", g.foe.state)
-	var st: Dictionary = TopScript.stats_of({"ring": "saw", "weight": "light", "tip": "rubber"})
-	var st2: Dictionary = TopScript.stats_of({"ring": "dome", "weight": "rim", "tip": "needle"})
-	check(st.ATTACK > st2.ATTACK and st2.STAMINA > st.STAMINA and st2.DEFENCE > st.DEFENCE, "the parts add up: saw/rubber attacks, dome/rim/needle lasts and defends")
-	g.start_match()
-	g.pause(true)
-	g.hud._tap(g.hud.pause_buttons().menu.get_center())
-	check(g.mode == "menu" and not g.paused and g.run_going, "pause - MAIN MENU: the menu, the run kept")
-	check(g.Update.newer("v0.2", "0.1") and not g.Update.newer("v0.1", "0.1"), "the updater compares versions")
+	check(g.mode == "run_over", "  the last heart gone: the run's over")
+	g.tap()
+	check(g.mode == "menu" and not g.run_going, "  tap: the menu")
+	# the shop
+	g.play()
+	g.stage = 3
+	g.gold = 40
+	g._to_stage()
+	check(g.mode == "shop" and g.offers.any(func(o): return o.kind == "slot"), "the shop: gear, a stat, a slot for sale")
+	var i_slot := -1
+	for i in g.offers.size():
+		if g.offers[i].kind == "slot":
+			i_slot = i
+	g.hud._tap(g.hud.shop_rects()[i_slot].get_center())
+	check(g.slots == 2 and g.gold == 40 - Data.PRICES.slot, "  a slot bought: 2 slots, gold spent")
+	var i_gear := -1
+	for i in g.offers.size():
+		if g.offers[i].kind == "gear":
+			i_gear = i
+	var gid2: String = g.offers[i_gear].id
+	g.buy(i_gear)
+	check(g.gear.has(gid2) and g.offers[i_gear].sold, "  gear bought: on your top", gid2)
+	g.gold = 0
+	var left := -1
+	for i in g.offers.size():
+		if not g.offers[i].get("sold", false):
+			left = i
+	check(not g.can_buy(left), "  no gold: can't buy")
+	g.hud._tap(g.hud.leave_button().get_center())
+	check(g.mode == "prefight" and g.stage == 4 and g.foes.size() == 5, "  LEAVE: the next fight (5 minis)")
+	# the boss
+	g.stage = Data.RUN.size() - 1
+	g._prefight()
+	check(g.foes[0].lv("missiles") == 2 and g.foes[0].lv("laser") == 1, "the boss: missiles and a laser")
+	_launch()
+	g.foes[0].state = "out"
+	g.step(1.0 / 60.0)
+	g.end_wait = 0.0
+	g.tap()
+	check(g.mode == "champion", "  beaten: CHAMPION")
+	# the lines on cards
+	var lines: Array = Data.gear_lines("missiles", 1, 2)
+	check(lines[0][1] == "2.6S>2.0S", "gear cards show the change", str(lines))
+	check(g.Update.newer("v0.3", "0.2") and not g.Update.newer("v0.2", "0.2"), "the updater compares versions")
+	# fights play out by themselves, nothing breaks
+	for stage in [0, 4, 9, 11]:
+		g.play()
+		g.stage = stage
+		g.stats = {"tip": 4, "weight": 4, "launch": 4}
+		g.gear = {"missiles": 2, "laser": 1, "mines": 1}
+		g.slots = 3
+		g._prefight()
+		_launch()
+		var t := 0.0
+		while g.mode == "clash" and t < 60.0:
+			g.step(1.0 / 30.0)
+			t += 1.0 / 30.0
+		check(g.mode == "fight_end", "  fight %d plays out by itself" % (stage + 1), "%s in %.0fs" % [g.result, t])
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
