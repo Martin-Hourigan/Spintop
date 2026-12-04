@@ -20,6 +20,22 @@ with a fixed, nearly isometric camera.
 - Agreed: aimed gear waits for you to aim it; your own missile blast hurts
   you too; time goes slow (not paused) while you pick.
 
+## Martin, 2026-12-05 (arena)
+- Keep the bowl round, 25% bigger. The camera zooms in to keep the tops in
+  view - the closer they are, the closer in, only so far.
+- Charge times about twice as long. DASH weaker by default and it has to
+  charge up. RIFLE: 1 shot by default.
+
+## Built (after v0.5, not released) - MY CALLS
+- Bowl radius 5 -> 6.25. Camera: whole bowl (view 24) before a fight; in a
+  fight it eases to fit the tops still spinning with 2.4 room round, no
+  closer than view 13, centring on them the closer in it is.
+- Charge times doubled: rifle 4.4/3.6/2.8 s, laser 10/8.4/6.8, missiles
+  8.4/7.2/6.0 (theirs still 35% slower).
+- DASH levels 1-3 (rewards and the shop): speed 3.8/5.0/6.2, ready in
+  8/7/6 s, starts each fight empty.
+- RIFLE shots by level 1/2/3, 4 each.
+
 ## Built (v0.5) - details are MY CALLS
 - Clash buttons along the bottom: DASH (every 4 s, -4 spin) + your aimed
   gear. Tap one when it's ready (gold), then press-drag-let go in the bowl

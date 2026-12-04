@@ -68,7 +68,10 @@ func _run() -> void:
 	g.you.p = Vector2(0, 0)
 	g.you.v = Vector2.ZERO
 	g.hud._tap(g.hud.action_rects().dash.get_center())
-	check(g.aiming == "dash", "  DASH tapped: aiming")
+	check(g.aiming == "" and not g.you.ready("dash"), "  DASH starts empty: it has to charge up first")
+	g.you.charge.dash = 0.0
+	g.hud._tap(g.hud.action_rects().dash.get_center())
+	check(g.aiming == "dash", "  charged, tapped: aiming")
 	var ft: float = g.fight_time
 	await frames(6)
 	var slow: float = g.fight_time - ft
@@ -76,7 +79,7 @@ func _run() -> void:
 	g.aim_to(Vector2(3, 0))
 	check(g.aim_shown and g.aim_at == Vector2(3, 0), "  a finger down: the aim shown")
 	g.release_aim(Vector2(3, 0))
-	check(g.aiming == "" and g.you.v.x > 5.0 and not g.you.ready("dash"), "  let go: it dashes that way, DASH recharging")
+	check(g.aiming == "" and g.you.v.x > 3.0 and not g.you.ready("dash"), "  let go: it dashes that way, DASH recharging")
 	# the rifle: a burst along a line, hits the first of theirs
 	g.you.charge.rifle = 0.0
 	g.you.p = Vector2(-2, 0)
@@ -85,11 +88,11 @@ func _run() -> void:
 	var s0: float = g.foes[0].spin
 	g.start_aim("rifle")
 	g.release_aim(Vector2(2, 0))
-	check(g.bullets.size() == Data.GEAR.rifle.shots, "RIFLE: a burst of %d" % Data.GEAR.rifle.shots)
+	check(g.bullets.size() == 1, "RIFLE: one shot at level 1")
 	for k in 40:
 		g.foes[0].p = Vector2(2, 0)
 		g._bullets_step(1.0 / 60.0)
-	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 6.0, "  they hit it", "%.1f > %.1f" % [s0, g.foes[0].spin])
+	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 3.0, "  it hits", "%.1f > %.1f" % [s0, g.foes[0].spin])
 	g.start_aim("rifle")
 	check(g.aiming == "", "  not ready again yet: can't aim it")
 	# laser: a beam to the rim, everything across it
@@ -268,7 +271,18 @@ func _run() -> void:
 	check(g.mode == "champion", "  beaten: CHAMPION")
 	# the lines on cards
 	var lines: Array = Data.gear_lines("rifle", 1, 2)
-	check(lines[0][1] == "2.2S>1.8S", "gear cards show the change", str(lines))
+	check(lines[0][1] == "1>2" and lines[1][1] == "4.4S>3.6S", "gear cards show the change", str(lines))
+	# the camera: all of the bowl before a fight; in, on the tops, when they're close
+	g.play()
+	for k in 60:
+		g.arena.view_all(0.1)
+	check(is_equal_approx(g.arena.camera.size, g.arena.FULL_VIEW), "the camera shows the whole bowl")
+	for k in 60:
+		g.arena.view_points([Vector2(2, 2), Vector2(2.5, 2.2)], 0.1)
+	check(g.arena.camera.size < g.arena.CLOSEST + 0.1 and g.arena.camera.position.x > 1.5, "  two tops close: zoomed in on them, only so far", "%.1f" % g.arena.camera.size)
+	for k in 60:
+		g.arena.view_points([Vector2(-5, 0), Vector2(5, 0)], 0.1)
+	check(g.arena.camera.size > g.arena.FULL_VIEW - 1.0, "  far apart: back out")
 	check(g.Update.newer("v0.3", "0.2") and not g.Update.newer("v0.2", "0.2"), "the updater compares versions")
 	# fights play out by themselves, nothing breaks
 	for stage in [0, 4, 9, 11]:

@@ -534,6 +534,13 @@ func _offer_lines(o: Dictionary, w: float) -> Array:
 			for pair in Data.gear_lines(o.id, lvl, lvl + 1):
 				out.append([pair[0], Pal.PENCIL])
 				out.append([pair[1], Pal.INK])
+		"dash":
+			var dl: int = game.dash_lv
+			out.append(["LV%d>%d" % [dl, dl + 1], NEW])
+			out.append(["SPEED", Pal.PENCIL])
+			out.append(["%.1f>%.1f" % [Data.DASH.speed[dl - 1], Data.DASH.speed[dl]], Pal.INK])
+			out.append(["READY IN", Pal.PENCIL])
+			out.append(["%.0fS>%.0fS" % [Data.DASH.charge[dl - 1], Data.DASH.charge[dl]], Pal.INK])
 		"slot":
 			out.append(["ONE MORE GEAR", Pal.PENCIL])
 			out.append(["%d>%d SLOTS" % [game.slots, game.slots + 1], Pal.INK])
@@ -550,6 +557,8 @@ func _offer_name(o: Dictionary) -> String:
 			return Data.GEAR[o.id].name
 		"slot":
 			return "+1 SLOT"
+		"dash":
+			return "DASH"
 	return "+1 HEART"
 
 

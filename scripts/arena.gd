@@ -1,11 +1,18 @@
 extends Node3D
 ## The arena: a bowl (height K r^2) with a rim round it, on a table, under a
-## fixed camera looking down at an angle (orthographic: nearly isometric).
-## Sparks where tops clash.
+## camera looking down at an angle (orthographic: nearly isometric) - in a
+## fight it follows the tops, zooming in the closer together they are (only
+## so far). Sparks where tops clash.
 
 const Data = preload("res://scripts/data.gd")
 
 var camera: Camera3D
+const PITCH := 52.0
+const FULL_VIEW := 24.0  # the camera's height of view: the whole bowl
+const CLOSEST := 13.0  # ...zoomed in as far as it goes
+const MARGIN := 2.4  # room round the tops it follows
+var _view := FULL_VIEW
+var _center := Vector2.ZERO
 var _sparks: Array = []  # [MeshInstance3D, velocity, life]
 var _spark_mat: StandardMaterial3D
 
@@ -13,9 +20,9 @@ var _spark_mat: StandardMaterial3D
 func build() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 19.0
-	camera.rotation_degrees = Vector3(-52, 0, 0)
-	camera.position = Vector3(0, 0, 0) + camera.basis.z * 40.0 + Vector3(0, 0.6, 0)
+	camera.size = FULL_VIEW
+	camera.rotation_degrees = Vector3(-PITCH, 0, 0)
+	_place_camera()
 	camera.far = 120.0
 	add_child(camera)
 	var sun := DirectionalLight3D.new()
@@ -35,7 +42,7 @@ func build() -> void:
 	# the table
 	var table := MeshInstance3D.new()
 	var tm := BoxMesh.new()
-	tm.size = Vector3(30, 1, 30)
+	tm.size = Vector3(60, 1, 60)
 	table.mesh = tm
 	table.position = Vector3(0, -0.9, 0)
 	table.material_override = PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
@@ -95,6 +102,51 @@ func build() -> void:
 	_spark_mat.emission_enabled = true
 	_spark_mat.emission = Color(1.0, 0.7, 0.2)
 	_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+## The camera on the whole bowl (eased there).
+func view_all(dt: float) -> void:
+	_ease(Vector2.ZERO, FULL_VIEW, dt)
+
+
+## The camera on these points (the tops): as close as fits them all with some
+## room round, no closer than CLOSEST; the closer in, the more it centres on
+## them rather than the bowl.
+func view_points(points: Array, dt: float) -> void:
+	if points.is_empty():
+		view_all(dt)
+		return
+	var lo: Vector2 = points[0]
+	var hi: Vector2 = points[0]
+	for q in points:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(1.0, vp.y)
+	var wide := (hi.x - lo.x) + MARGIN * 2.0
+	var deep := (hi.y - lo.y) * sin(deg_to_rad(PITCH)) + MARGIN * 2.0
+	var want := clampf(maxf(wide / aspect, deep), CLOSEST, FULL_VIEW)
+	var k := (want - CLOSEST) / (FULL_VIEW - CLOSEST)  # 1: all of the bowl
+	_ease(((lo + hi) * 0.5).lerp(Vector2.ZERO, k), want, dt)
+
+
+func _ease(center: Vector2, view: float, dt: float) -> void:
+	var a := 1.0 - exp(-dt * 2.5)
+	_view = lerpf(_view, view, a)
+	_center = _center.lerp(center, a)
+	_place_camera()
+
+
+## Straight to the whole bowl (no easing).
+func snap_all() -> void:
+	_view = FULL_VIEW
+	_center = Vector2.ZERO
+	_place_camera()
+
+
+func _place_camera() -> void:
+	camera.size = _view
+	camera.position = Vector3(_center.x, 0, _center.y) + camera.basis.z * 40.0 + Vector3(0, 0.6, 0)
 
 
 func _pt(r: float, a: float) -> Vector3:

@@ -30,6 +30,7 @@ var slots := 1
 var hearts := 3
 var gold := 0
 var stage := 0  # where in Data.RUN
+var dash_lv := 1
 
 # a fight
 var aim := 0.0
@@ -122,6 +123,7 @@ func _dev_args() -> void:
 func new_run() -> void:
 	stats = Data.START_STATS.duplicate()
 	gear = Data.START_GEAR.duplicate()
+	dash_lv = 1
 	slots = Data.SLOTS[0]
 	hearts = Data.HEARTS
 	gold = 0
@@ -232,6 +234,8 @@ func fight() -> void:
 	if mode != "prefight":
 		return
 	you.setup(Data.player_look(stats), gear, 0)
+	you.dash_lv = dash_lv
+	you.charge.dash = you.charge_time("dash")  # it starts empty, charges up
 	mode = "aim"
 	fight_time = 0.0
 	_place_idle()
@@ -335,6 +339,14 @@ func _process(dt: float) -> void:
 			_flashes_step(dt)
 	for t in tops():
 		t.show_frame(dt)
+	if mode == "clash" or mode == "fight_end":  # the camera follows the tops still going
+		var pts := []
+		for t in tops():
+			if t.spinning():
+				pts.append(t.p)
+		arena.view_points(pts, dt)
+	else:
+		arena.view_all(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
 	hud.queue_redraw()
 
@@ -632,11 +644,11 @@ func use(t, id: String, at: Vector2) -> void:
 	var dir := d.normalized()
 	match id:
 		"dash":
-			t.v = dir * Data.DASH.speed
+			t.v = dir * Data.DASH.speed[t.dash_lv - 1]
 			t.spin = maxf(1.0, t.spin - Data.DASH.spin)
 			arena.sparks(_at3(t.p), 1.0)
 		"rifle":
-			for k in int(Data.GEAR.rifle.shots):
+			for k in int(Data.gear_val("rifle", "shots", t.lv("rifle"))):
 				var bd := dir.rotated(randf_range(-0.05, 0.05))
 				_bullet(t, t.p + bd * t.radius() - bd * k * 0.6, bd, Data.gear_val("rifle", "hit", t.lv("rifle")))
 		"laser":
@@ -875,6 +887,8 @@ func _pool(need_slot := true) -> Array:
 	var out := []
 	if need_slot and slots < Data.SLOTS[1]:
 		out.append({"kind": "slot", "id": "slot", "price": Data.PRICES.slot})
+	if dash_lv < Data.DASH_MAX:
+		out.append({"kind": "dash", "id": "dash", "price": Data.PRICES.upgrade})
 	for s in Data.STATS:
 		if stats[s] < Data.STAT_MAX:
 			out.append({"kind": "stat", "id": s, "price": Data.PRICES.stat})
@@ -915,6 +929,8 @@ func _apply(o: Dictionary) -> void:
 			slots = mini(Data.SLOTS[1], slots + 1)
 		"heart":
 			hearts = mini(Data.HEARTS, hearts + 1)
+		"dash":
+			dash_lv = mini(Data.DASH_MAX, dash_lv + 1)
 
 
 func take(i: int) -> void:
@@ -936,7 +952,7 @@ func _open_shop() -> void:
 	pool.shuffle()
 	offers = []
 	var gear_ones := pool.filter(func(o): return o.kind == "gear")
-	var stat_ones := pool.filter(func(o): return o.kind == "stat")
+	var stat_ones := pool.filter(func(o): return o.kind == "stat" or o.kind == "dash")
 	offers.append_array(gear_ones.slice(0, 3))
 	offers.append_array(stat_ones.slice(0, 1))
 	if slots < Data.SLOTS[1]:
@@ -966,6 +982,8 @@ func can_buy(i: int) -> bool:
 		return false
 	if o.kind == "stat" and stats[o.id] >= Data.STAT_MAX:
 		return false
+	if o.kind == "dash" and dash_lv >= Data.DASH_MAX:
+		return false
 	return true
 
 
@@ -975,7 +993,7 @@ func buy(i: int) -> void:
 	var o: Dictionary = offers[i]
 	gold -= o.price
 	_apply(o)
-	if o.kind in ["stat", "gear"]:
+	if o.kind in ["stat", "gear", "dash"]:
 		o.sold = true
 	elif o.kind == "slot" and slots >= Data.SLOTS[1]:
 		o.sold = true

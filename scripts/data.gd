@@ -5,7 +5,7 @@ extends RefCounted
 ## over the rim faster than OUT_SPEED (outward) is out of the arena; slower,
 ## it bounces back.
 
-const ARENA_R := 5.0
+const ARENA_R := 6.25
 const BOWL_K := 0.03
 const GRAVITY := 9.8
 const OUT_SPEED := 1.8
@@ -33,10 +33,12 @@ const HEARTS := 3
 ## TIP - how cleanly it spins: the spin it loses a second.
 ## WEIGHT - how hard it is to knock about: its mass.
 ## LAUNCH - how hard you can launch it: its most spin.
-## In the clash: DASH (tap it, then where) - your top shoots that way. Your
-## aimed gear charges up and waits; tap it when it's ready, then where. While
-## you pick, time runs at SLOW.
-const DASH := {"speed": 6.5, "spin": 4.0, "charge": 4.0}
+## In the clash: DASH (tap it, then where) - your top shoots that way; it
+## starts each fight empty and charges up; levels 1-3 (rewards, the shop).
+## Your aimed gear charges up and waits; tap it when it's ready, then where.
+## While you pick, time runs at SLOW.
+const DASH := {"speed": [3.8, 5.0, 6.2], "spin": 4.0, "charge": [8.0, 7.0, 6.0]}
+const DASH_MAX := 3
 const SLOW := 0.15
 const FOE_CHARGE := 1.35  # their aimed gear charges this much slower than yours
 
@@ -84,14 +86,14 @@ const GEAR_MAX := 3
 const AIMED := ["rifle", "laser", "missiles"]
 const START_GEAR := {"rifle": 1}
 const GEAR := {
-	"rifle": {"name": "RIFLE", "line": "A BURST OF THREE SHOTS",
-		"charge": [2.2, 1.8, 1.4], "hit": [3.0, 4.0, 5.0], "shots": 3, "push": 0.9, "speed": 13.0,
-		"show": [["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"]]},
+	"rifle": {"name": "RIFLE", "line": "SHOTS IN A LINE",
+		"charge": [4.4, 3.6, 2.8], "hit": [4.0, 4.0, 5.0], "shots": [1, 2, 3], "push": 0.9, "speed": 13.0,
+		"show": [["SHOTS", "shots", "%d"], ["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"]]},
 	"laser": {"name": "LASER", "line": "A BEAM TO THE RIM. HITS ALL IN LINE",
-		"charge": [5.0, 4.2, 3.4], "hit": [14.0, 18.0, 22.0], "push": 1.2, "warn": 0.6, "width": 0.3,
+		"charge": [10.0, 8.4, 6.8], "hit": [14.0, 18.0, 22.0], "push": 1.2, "warn": 0.6, "width": 0.3,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
 	"missiles": {"name": "MISSILES", "line": "LOBBED. BLASTS AN AREA. YOU TOO",
-		"charge": [4.2, 3.6, 3.0], "hit": [10.0, 13.0, 16.0], "blast": [1.3, 1.5, 1.7], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
+		"charge": [8.4, 7.2, 6.0], "hit": [10.0, 13.0, 16.0], "blast": [1.3, 1.5, 1.7], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
 	"blades": {"name": "BLADES", "line": "REACH AND HARDER HITS",
 		"reach": [0.18, 0.26, 0.34], "atk": [1.3, 1.5, 1.7],

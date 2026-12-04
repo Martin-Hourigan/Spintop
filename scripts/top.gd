@@ -24,6 +24,7 @@ var reach := 0.0  # blades: reaches further
 var guard := 0.0  # guard: this much less spin lost to hits
 var charge := {}  # aimed gear and DASH -> seconds till ready (0: ready)
 var mine_wait := 1.5
+var dash_lv := 1  # yours: DASH's level
 var aim_wait := 0.0  # theirs: a moment between seeing a shot ready and taking it
 var warn := {}  # theirs, a laser about to fire: {at: where it's aimed, time}
 
@@ -206,7 +207,7 @@ func step(dt: float) -> void:
 ## How long its aimed gear (or DASH) takes to charge.
 func charge_time(id: String) -> float:
 	if id == "dash":
-		return Data.DASH.charge
+		return Data.DASH.charge[dash_lv - 1]
 	return Data.gear_val(id, "charge", lv(id)) * (Data.FOE_CHARGE if team == 1 else 1.0)
 
 
