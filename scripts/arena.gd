@@ -1,0 +1,143 @@
+extends Node3D
+## The arena: a bowl (height K r^2) with a rim round it, on a table, under a
+## fixed camera looking down at an angle (orthographic: nearly isometric).
+## Sparks where tops clash.
+
+const Data = preload("res://scripts/data.gd")
+
+var camera: Camera3D
+var _sparks: Array = []  # [MeshInstance3D, velocity, life]
+var _spark_mat: StandardMaterial3D
+
+
+func build() -> void:
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 19.0
+	camera.rotation_degrees = Vector3(-52, 0, 0)
+	camera.position = Vector3(0, 0, 0) + camera.basis.z * 40.0 + Vector3(0, 0.6, 0)
+	camera.far = 120.0
+	add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-62, -30, 0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.06, 0.05, 0.05)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.7, 0.68, 0.7)
+	env.ambient_light_energy = 0.6
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	# the table
+	var table := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(30, 1, 30)
+	table.mesh = tm
+	table.position = Vector3(0, -0.9, 0)
+	table.material_override = PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
+	add_child(table)
+	# the bowl: rings of the surface out to the rim
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 20
+	var segs := 48
+	for i in rings:
+		for j in segs:
+			var r0: float = Data.ARENA_R * i / rings
+			var r1: float = Data.ARENA_R * (i + 1) / rings
+			var a0 := TAU * j / segs
+			var a1 := TAU * (j + 1) / segs
+			var q := [_pt(r0, a0), _pt(r1, a0), _pt(r1, a1), _pt(r0, a1)]
+			# bands round it, darker towards the middle: the slope reads
+			var shade: float = 0.62 + 0.38 * float(i) / rings - (0.06 if (i / 2) % 2 == 0 else 0.0)
+			for k in [0, 2, 1, 0, 3, 2]:
+				st.set_color(Color(shade, shade, shade))
+				st.set_uv(Vector2(q[k].x, q[k].z) * 0.25)
+				st.add_vertex(q[k])
+	st.generate_normals()
+	var bowl := MeshInstance3D.new()
+	bowl.mesh = st.commit()
+	var bowl_mat := PixelTex.material(_bowl_texture())
+	bowl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bowl_mat.vertex_color_use_as_albedo = true
+	bowl.material_override = bowl_mat
+	add_child(bowl)
+	# its outside, down to the table
+	var side := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = Data.ARENA_R + 0.35
+	sm.bottom_radius = Data.ARENA_R + 0.7
+	sm.height = Data.bowl_height(Data.ARENA_R) + 0.4
+	sm.cap_top = false  # (open: the bowl's inside shows)
+	side.mesh = sm
+	side.position = Vector3(0, sm.height * 0.5 - 0.4, 0)
+	var side_mat := StandardMaterial3D.new()
+	side_mat.albedo_color = Color(0.22, 0.24, 0.3)
+	side.material_override = side_mat
+	add_child(side)
+	# the rim
+	var rim := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = Data.ARENA_R - 0.05
+	rm.outer_radius = Data.ARENA_R + 0.4
+	rim.mesh = rm
+	rim.position = Vector3(0, Data.bowl_height(Data.ARENA_R) + 0.02, 0)
+	var rim_mat := StandardMaterial3D.new()
+	rim_mat.albedo_color = Color(0.85, 0.3, 0.25)
+	rim.material_override = rim_mat
+	add_child(rim)
+	_spark_mat = StandardMaterial3D.new()
+	_spark_mat.albedo_color = Color(1.0, 0.85, 0.4)
+	_spark_mat.emission_enabled = true
+	_spark_mat.emission = Color(1.0, 0.7, 0.2)
+	_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _pt(r: float, a: float) -> Vector3:
+	return Vector3(cos(a) * r, Data.bowl_height(r), sin(a) * r)
+
+
+## The bowl's surface: pale speckled plastic with a darker ring every metre.
+func _bowl_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var base := Color(0.55, 0.62, 0.74)
+	for y in 64:
+		for x in 64:
+			var c := base
+			var roll := rng.randf()
+			if roll < 0.1:
+				c = base.darkened(0.08)
+			elif roll < 0.14:
+				c = base.lightened(0.06)
+			img.set_pixel(x, y, c)
+	return PixelTex.texture(img)
+
+
+## Sparks flying out from a clash at a point, as many as it was hard.
+func sparks(at: Vector3, hard: float) -> void:
+	for k in clampi(int(hard * 3.0), 3, 14):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * 0.08
+		mi.mesh = bm
+		mi.material_override = _spark_mat
+		mi.position = at + Vector3(0, 0.35, 0)
+		add_child(mi)
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.4, 1.4), randf_range(-1, 1)).normalized()
+		_sparks.append([mi, dir * randf_range(2.0, 5.0), randf_range(0.25, 0.5)])
+
+
+func _process(dt: float) -> void:
+	for s in _sparks:
+		s[1].y -= Data.GRAVITY * dt
+		s[0].position += s[1] * dt
+		s[2] -= dt
+		if s[2] <= 0.0:
+			s[0].queue_free()
+	_sparks = _sparks.filter(func(s): return s[2] > 0.0)
