@@ -75,14 +75,17 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	mine_wait = randf_range(1.0, 2.0)
 	warn = {}
 	aim_wait = randf_range(0.2, 0.8)
-	_build(int(look.get("spikes", 6)))
+	_build(look)
 	state = "idle"
 	spin = 0.0
 	v = Vector2.ZERO
 	visible = true
 
 
-func _build(spikes: int) -> void:
+func _build(look: Dictionary) -> void:
+	var spikes := int(look.get("spikes", 6))
+	var pattern: String = look.get("pattern", "classic")
+	var color2: Color = look.get("color2", color.darkened(0.35))
 	for c in get_children():
 		c.free()
 	_rb = null
@@ -123,16 +126,54 @@ func _build(spikes: int) -> void:
 		var spike := BoxMesh.new()
 		spike.size = Vector3(0.2, 0.12, 0.15)
 		var a := TAU * k / float(spikes)
-		var node := _add(spike, Vector3(cos(a) * 0.5, ring_y, sin(a) * 0.5), color.darkened(0.35) if k % 2 == 0 else color.lightened(0.25))
+		var sc: Color = color.darkened(0.35) if k % 2 == 0 else color.lightened(0.25)
+		match pattern:
+			"solid", "band", "dots":
+				sc = color.darkened(0.15)
+			"two-tone":
+				sc = color2
+			"stripes":
+				sc = color if k % 2 == 0 else color2
+		var node := _add(spike, Vector3(cos(a) * 0.5, ring_y, sin(a) * 0.5), sc)
 		node.rotation.y = -a
+	if pattern == "band":
+		var band := TorusMesh.new()
+		band.inner_radius = 0.27
+		band.outer_radius = 0.36
+		_add(band, Vector3(0, ring_y + 0.06, 0), color2)
+	if pattern == "dots":
+		for k in 6:
+			var dotm := CylinderMesh.new()
+			dotm.top_radius = 0.05
+			dotm.bottom_radius = 0.05
+			dotm.height = 0.03
+			var a4 := TAU * (k + 0.5) / 6.0
+			_add(dotm, Vector3(cos(a4) * 0.31, ring_y + 0.075, sin(a4) * 0.31), color2)
+	if pattern == "two-tone":
+		var lower := CylinderMesh.new()
+		lower.top_radius = 0.46
+		lower.bottom_radius = 0.43
+		lower.height = 0.05
+		_add(lower, Vector3(0, ring_y - 0.06, 0), color2)
 	var cap := CylinderMesh.new()
 	cap.top_radius = 0.17
 	cap.bottom_radius = 0.19
 	cap.height = 0.06
 	_add(cap, Vector3(0, ring_y + 0.1, 0), Color(0.95, 0.93, 0.88))
-	var dot := BoxMesh.new()
-	dot.size = Vector3(0.1, 0.03, 0.04)
-	_add(dot, Vector3(0.06, ring_y + 0.14, 0), color.darkened(0.3))
+	var icon: String = look.get("icon", "")
+	if Data.ICONS.has(icon):
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.3, 0.3)
+		var qi := MeshInstance3D.new()
+		qi.mesh = quad
+		qi.material_override = icon_material(icon, Color(0.12, 0.1, 0.1))
+		qi.rotation.x = -PI * 0.5
+		qi.position = Vector3(0, ring_y + 0.135, 0)
+		_body.add_child(qi)
+	elif not look.has("icon"):
+		var dot := BoxMesh.new()
+		dot.size = Vector3(0.1, 0.03, 0.04)
+		_add(dot, Vector3(0.06, ring_y + 0.14, 0), color.darkened(0.3))
 	# its gear, on top
 	var unit := Data.TOP_SCALE * size  # world units to model units
 	var dark := Color(0.2, 0.2, 0.24)
@@ -161,29 +202,46 @@ func _build(spikes: int) -> void:
 		var eye := SphereMesh.new()
 		eye.radius = 0.09
 		eye.height = 0.18
-		_add(eye, Vector3(0, ring_y + 0.2, 0), Color(1.0, 0.2, 0.2))
+		_add(eye, Vector3(-0.22, ring_y + 0.16, -0.22), Color(1.0, 0.2, 0.2))
 	if lv("rifle") > 0:
 		var barrel := BoxMesh.new()
 		barrel.size = Vector3(0.06, 0.06, 0.34)
-		_add(barrel, Vector3(0.0, ring_y + 0.12, 0.2), dark)
+		_add(barrel, Vector3(0.22, ring_y + 0.12, 0.3), dark)
 		var stock := BoxMesh.new()
 		stock.size = Vector3(0.12, 0.08, 0.12)
-		_add(stock, Vector3(0.0, ring_y + 0.12, 0.02), Color(0.45, 0.32, 0.2))
+		_add(stock, Vector3(0.22, ring_y + 0.12, 0.18), Color(0.45, 0.32, 0.2))
 	if lv("magnet") > 0:
 		for side in [-1, 1]:
 			var arm := BoxMesh.new()
-			arm.size = Vector3(0.07, 0.18, 0.07)
-			_add(arm, Vector3(side * 0.12, ring_y + 0.22, 0.2), Color(0.85, 0.2, 0.2) if side < 0 else Color(0.85, 0.85, 0.9))
+			arm.size = Vector3(0.06, 0.16, 0.06)
+			_add(arm, Vector3(-0.22 + side * 0.08, ring_y + 0.2, 0.24), Color(0.85, 0.2, 0.2) if side < 0 else Color(0.85, 0.85, 0.9))
 		var bar := BoxMesh.new()
-		bar.size = Vector3(0.31, 0.06, 0.07)
-		_add(bar, Vector3(0, ring_y + 0.13, 0.2), dark)
+		bar.size = Vector3(0.23, 0.06, 0.07)
+		_add(bar, Vector3(-0.22, ring_y + 0.12, 0.24), dark)
 	if lv("mines") > 0:
 		var hopper := BoxMesh.new()
 		hopper.size = Vector3(0.2, 0.14, 0.2)
-		_add(hopper, Vector3(0, ring_y + 0.14, -0.26), dark)
+		_add(hopper, Vector3(0.22, ring_y + 0.14, -0.24), dark)
 		var light := BoxMesh.new()
 		light.size = Vector3(0.06, 0.04, 0.06)
-		_add(light, Vector3(0, ring_y + 0.23, -0.26), Color(1.0, 0.2, 0.2))
+		_add(light, Vector3(0.22, ring_y + 0.23, -0.24), Color(1.0, 0.2, 0.2))
+
+
+## An icon's picture as a see-through material.
+static func icon_material(icon: String, ink: Color) -> StandardMaterial3D:
+	var rows: Array = Data.ICONS[icon]
+	var img := Image.create(13, 13, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "#":
+				img.set_pixel(x + 1, y + 1, ink)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
 
 
 func _add(mesh: Mesh, at: Vector3, col: Color) -> MeshInstance3D:

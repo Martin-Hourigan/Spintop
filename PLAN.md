@@ -48,6 +48,22 @@ with a fixed, nearly isometric camera.
   wall and table are solid. Spinning tops carry an invisible block that
   shoves fallen ones aside (spinning tops still move by their own rules).
 
+## Martin, 2026-12-05 (v0.8)
+- Zoom back out when the fight's done (not in on yours), to see how it looks.
+- Tops lose spin about half as fast: you should lose by hits or knockout
+  rather than just stopping.
+- Change colours and patterns on the top; an icon in the middle.
+
+## Built (v0.8) - MY CALLS
+- Camera: back to the whole bowl as soon as a fight ends.
+- Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),
+  every foe's halved, 0.25/s for each m/s moved. Hits unchanged.
+- PAINT (button by FIGHT): main colour and second colour (10 each), pattern
+  (classic, solid, two-tone, stripes, band, dots), icon on the middle (none,
+  star, heart, bolt, skull, eye, crown, moon, ring). Kept between runs
+  (user://spintop.cfg). Gear on the top moved off the middle so the icon
+  shows.
+
 ## Built (v0.5) - details are MY CALLS
 - Clash buttons along the bottom: DASH (every 4 s, -4 spin) + your aimed
   gear. Tap one when it's ready (gold), then press-drag-let go in the bowl

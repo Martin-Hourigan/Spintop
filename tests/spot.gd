@@ -46,6 +46,23 @@ func _run() -> void:
 	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
 	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
 	check(g.mode == "prefight", "  CONTINUE: back to it")
+	# PAINT: colours, pattern, icon
+	g.hud._tap(g.hud.paint_button().get_center())
+	check(g.mode == "paint", "PAINT: the paint screen")
+	g.hud._tap(g.hud.swatches(0)[3].get_center())
+	check(g.paint.color == 3 and g.you.color == Data.PAINTS[3], "  a colour tapped: your top that colour")
+	g.hud._tap(g.hud.swatches(1)[5].get_center())
+	g.hud._tap(g.hud.pattern_arrows()[1].get_center())
+	check(g.paint.color2 == 5 and g.paint.pattern == Data.PATTERNS[1], "  the second colour, the next pattern")
+	for pat in Data.PATTERNS:
+		for icon in Data.ICON_ORDER:
+			g.paint.pattern = pat
+			g.set_paint("icon", icon)
+	check(g.you.spinning() == false and g.paint.icon == Data.ICON_ORDER[-1], "  every pattern and icon builds")
+	g.hud._tap(g.hud.icon_rects()[1].get_center())
+	check(g.paint.icon == Data.ICON_ORDER[1], "  an icon tapped: on the middle")
+	g.hud._tap(g.hud.done_button().get_center())
+	check(g.mode == "prefight" and g.you.color == Data.PAINTS[3], "  DONE: back, painted")
 	g.hud._tap(g.hud.fight_button().get_center())
 	check(g.mode == "aim", "FIGHT: aim")
 	g.tap()

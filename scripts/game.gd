@@ -19,7 +19,9 @@ var arena
 var hud
 var you  # your top
 var foes: Array = []  # theirs this fight
-var mode := "menu"  # menu, prefight, aim, power, clash, fight_end, reward, shop, run_over, champion
+var mode := "menu"  # menu, prefight, paint, aim, power, clash, fight_end, reward, shop, run_over, champion
+var paint := {}  # your top's colours, pattern, icon (kept between runs)
+const SAVE := "user://spintop.cfg"
 var paused := false
 var run_going := false
 
@@ -79,6 +81,7 @@ func _ready() -> void:
 	hud.game = self
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
+	_load_paint()
 	new_run()
 	to_menu()
 	if FileAccess.file_exists(Update.APK):
@@ -164,7 +167,7 @@ func to_menu() -> void:
 
 func _demo_launch() -> void:
 	_clear_fight()
-	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}), {"rifle": 1, "missiles": 1}, 0)
+	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}, paint), {"rifle": 1, "missiles": 1}, 0)
 	var f = _make_foe(["okko", "vex", "bomber", "gunner"].pick_random())
 	var a := randf() * TAU
 	_launch_top(you, a, 0.8, false)
@@ -175,7 +178,7 @@ func _demo_launch() -> void:
 func _prefight() -> void:
 	mode = "prefight"
 	_clear_fight()
-	you.setup(Data.player_look(stats), gear, 0)
+	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.p = Vector2.ZERO
 	you.spin = 60.0
 	for id in node().foes:
@@ -233,7 +236,7 @@ func tops() -> Array:
 func fight() -> void:
 	if mode != "prefight":
 		return
-	you.setup(Data.player_look(stats), gear, 0)
+	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.dash_lv = dash_lv
 	you.charge.dash = you.charge_time("dash")  # it starts empty, charges up
 	mode = "aim"
@@ -339,12 +342,14 @@ func _process(dt: float) -> void:
 			_flashes_step(dt)
 	for t in tops():
 		t.show_frame(dt)
-	if mode == "clash" or mode == "fight_end":  # the camera follows the tops still going
+	if mode == "clash":  # the camera follows the tops still going
 		var pts := []
 		for t in tops():
 			if t.spinning():
 				pts.append(t.p)
 		arena.view_points(pts, dt)
+	elif mode == "paint":  # close on your top, up above the panel
+		arena.view_at(Vector2(0, 2.2), 8.0, dt)
 	else:
 		arena.view_all(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
@@ -875,6 +880,59 @@ func _end(p_won: bool, why: String) -> void:
 		hearts -= 1
 
 
+# ── Paint ────────────────────────────────────────────────────────────────────
+
+## PAINT from before a fight: your top close up, colours, pattern, icon.
+func open_paint() -> void:
+	if mode == "prefight":
+		mode = "paint"
+
+
+func close_paint() -> void:
+	if mode == "paint":
+		_prefight()
+
+
+## Change part of the paint (color / color2: a PAINTS index, pattern, icon).
+func set_paint(key: String, value) -> void:
+	paint[key] = value
+	_save_paint()
+	var keep_p: Vector2 = you.p
+	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.p = keep_p
+	you.spin = 60.0
+
+
+## The next pattern along (step +1 / -1).
+func cycle_pattern(step: int) -> void:
+	var at := Data.PATTERNS.find(paint.pattern)
+	set_paint("pattern", Data.PATTERNS[wrapi(at + step, 0, Data.PATTERNS.size())])
+
+
+func _load_paint() -> void:
+	paint = Data.START_PAINT.duplicate()
+	var cf := ConfigFile.new()
+	if DisplayServer.get_name() == "headless" or cf.load(SAVE) != OK:
+		return
+	for key in paint:
+		paint[key] = cf.get_value("paint", key, paint[key])
+	paint.color = clampi(int(paint.color), 0, Data.PAINTS.size() - 1)
+	paint.color2 = clampi(int(paint.color2), 0, Data.PAINTS.size() - 1)
+	if not paint.pattern in Data.PATTERNS:
+		paint.pattern = "classic"
+	if not paint.icon in Data.ICON_ORDER:
+		paint.icon = ""
+
+
+func _save_paint() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var cf := ConfigFile.new()
+	for key in paint:
+		cf.set_value("paint", key, paint[key])
+	cf.save(SAVE)
+
+
 # ── Rewards and the shop ──────────────────────────────────────────────────────
 
 func free_slots() -> int:
@@ -964,7 +1022,7 @@ func _open_shop() -> void:
 ## Your top turning in the middle of the bowl, nobody else.
 func _prefight_look() -> void:
 	_clear_fight()
-	you.setup(Data.player_look(stats), gear, 0)
+	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.p = Vector2.ZERO
 	you.spin = 60.0
 
@@ -999,7 +1057,7 @@ func buy(i: int) -> void:
 		o.sold = true
 	elif o.kind == "heart" and hearts >= Data.HEARTS:
 		o.sold = true
-	you.setup(Data.player_look(stats), gear, 0)
+	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.spin = 60.0
 
 

@@ -105,6 +105,48 @@ func action_rects() -> Dictionary:
 	return out
 
 
+## Before a fight, by FIGHT: to the paint screen.
+func paint_button() -> Rect2:
+	var s := _size()
+	return Rect2(14, s.y - 28, 46, 16)
+
+
+func paint_panel() -> Rect2:
+	var s := _size()
+	return Rect2(6, s.y - 160, s.x - 12, 156)
+
+
+## A row of colour swatches (0: the main colour, 1: the second).
+func swatches(row: int) -> Array:
+	var pr := paint_panel()
+	var n: int = Data.PAINTS.size()
+	var w := floorf((pr.size.x - 12 - (n - 1) * 2) / n)
+	var out := []
+	for i in n:
+		out.append(Rect2(pr.position.x + 6 + i * (w + 2), pr.position.y + 16 + row * 30, w, 14))
+	return out
+
+
+func pattern_arrows() -> Array:
+	var pr := paint_panel()
+	return [Rect2(pr.position.x + 6, pr.position.y + 76, 28, 16), Rect2(pr.end.x - 34, pr.position.y + 76, 28, 16)]
+
+
+func icon_rects() -> Array:
+	var pr := paint_panel()
+	var n: int = Data.ICON_ORDER.size()
+	var w := floorf((pr.size.x - 12 - (n - 1) * 2) / n)
+	var out := []
+	for i in n:
+		out.append(Rect2(pr.position.x + 6 + i * (w + 2), pr.position.y + 106, w, w))
+	return out
+
+
+func done_button() -> Rect2:
+	var pr := paint_panel()
+	return Rect2(pr.get_center().x - 40, pr.end.y - 22, 80, 18)
+
+
 func pause_button() -> Rect2:
 	return Rect2(_size().x - 18, 16, 14, 14)
 
@@ -171,8 +213,28 @@ func _tap(p: Vector2) -> void:
 		"prefight":
 			if back_button().grow(3).has_point(p):
 				game.to_menu()
+			elif paint_button().grow(2).has_point(p):
+				game.open_paint()
 			elif fight_button().grow(3).has_point(p):
 				game.fight()
+		"paint":
+			for row in 2:
+				var sw := swatches(row)
+				for i in sw.size():
+					if sw[i].grow(1).has_point(p):
+						game.set_paint("color" if row == 0 else "color2", i)
+						return
+			var pa := pattern_arrows()
+			if pa[0].grow(3).has_point(p):
+				game.cycle_pattern(-1)
+			elif pa[1].grow(3).has_point(p):
+				game.cycle_pattern(1)
+			var ir := icon_rects()
+			for i in ir.size():
+				if ir[i].grow(1).has_point(p):
+					game.set_paint("icon", Data.ICON_ORDER[i])
+			if done_button().grow(3).has_point(p):
+				game.close_paint()
 		"reward":
 			var rr := reward_rects()
 			for i in rr.size():
@@ -312,6 +374,8 @@ func _draw() -> void:
 	match game.mode:
 		"prefight":
 			_draw_prefight()
+		"paint":
+			_draw_paint()
 		"reward":
 			_draw_reward()
 		"shop":
@@ -477,6 +541,47 @@ func _draw_prefight() -> void:
 	var f := fight_button()
 	_paper(f, Pal.GOLD)
 	_center(f, f.position.y + 4, "FIGHT", Pal.INK, 2)
+	_button(paint_button(), "PAINT", Pal.PAPER_DARK)
+
+
+## The paint screen: two rows of colours, the pattern, the icon, DONE.
+func _draw_paint() -> void:
+	_mid(36, "PAINT", Pal.GOLD, 2)
+	var pr := paint_panel()
+	_paper(pr)
+	var x0 := pr.position.x + 6
+	for row in 2:
+		_text(Vector2(x0, pr.position.y + 5 + row * 30), "COLOUR" if row == 0 else "SECOND COLOUR", Pal.PENCIL)
+		var picked: int = game.paint.color if row == 0 else game.paint.color2
+		var sw := swatches(row)
+		for i in sw.size():
+			draw_rect(sw[i], Data.PAINTS[i])
+			draw_rect(sw[i], Pal.INK, false, 1.0)
+			if i == picked:
+				draw_rect(sw[i].grow(2), Pal.INK, false, 2.0)
+	_text(Vector2(x0, pr.position.y + 65), "PATTERN", Pal.PENCIL)
+	var pa := pattern_arrows()
+	_button(pa[0], "<", Pal.PAPER_DARK)
+	_button(pa[1], ">", Pal.PAPER_DARK)
+	_center(pr, pa[0].position.y + 4, game.paint.pattern.to_upper(), Pal.INK)
+	_text(Vector2(x0, pr.position.y + 96), "ICON", Pal.PENCIL)
+	var ir := icon_rects()
+	for i in ir.size():
+		var r: Rect2 = ir[i]
+		var id: String = Data.ICON_ORDER[i]
+		draw_rect(r, Pal.PAPER_DARK if id != game.paint.icon else Pal.PAPER)
+		draw_rect(r, Pal.INK, false, 1.0 if id != game.paint.icon else 2.0)
+		if id == "":
+			_center(r, r.position.y + r.size.y * 0.5 - 4, "-", Pal.PENCIL)
+			continue
+		var rows: Array = Data.ICONS[id]
+		var px := floorf((r.size.x - 2) / 11.0)
+		var o := r.position + ((r.size - Vector2(11, 11) * px) * 0.5).floor()
+		for y in rows.size():
+			for x in rows[y].length():
+				if rows[y][x] == "#":
+					draw_rect(Rect2(o + Vector2(x, y) * px, Vector2(px, px)), Pal.INK)
+	_button(done_button(), "DONE", Pal.GOLD)
 
 
 ## Your top: its three stats and its gear slots.

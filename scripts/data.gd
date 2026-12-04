@@ -11,7 +11,7 @@ const GRAVITY := 9.8
 const OUT_SPEED := 1.8
 const TOP_R := 0.7  # a top's radius at scale 1
 const TOP_SCALE := 1.3  # the model, bigger than its parts are built
-const SPEED_DRAIN := 0.5  # spin lost a second for each m/s it moves
+const SPEED_DRAIN := 0.25  # spin lost a second for each m/s it moves
 const AIR := 0.6  # every top slows by this much (a second) besides its tip's grip
 const GRIP := 1.0
 
@@ -50,7 +50,7 @@ const PLAYER_COLOR := Color(0.95, 0.55, 0.2)
 
 
 static func tip_drain(level: int) -> float:
-	return 4.2 * pow(0.86, level - 1)
+	return 2.1 * pow(0.86, level - 1)
 
 
 static func weight_mass(level: int) -> float:
@@ -71,9 +71,33 @@ static func stat_number(stat: String, level: int) -> Array:
 	return ["SPIN", "%d" % int(launch_spin(level))]
 
 
-static func player_look(stats: Dictionary) -> Dictionary:
+static func player_look(stats: Dictionary, paint := {}) -> Dictionary:
+	var pt: Dictionary = START_PAINT.duplicate()
+	pt.merge(paint, true)
 	return {"mass": weight_mass(stats.weight), "drain": tip_drain(stats.tip), "spin": launch_spin(stats.launch),
-		"drive": 1.2, "scale": 1.0, "color": PLAYER_COLOR, "spikes": 6}
+		"drive": 1.2, "scale": 1.0, "spikes": 6, "color": PAINTS[pt.color], "color2": PAINTS[pt.color2],
+		"pattern": pt.pattern, "icon": pt.icon}
+
+
+## Your top's paint (the PAINT screen; kept between runs): two colours (from
+## PAINTS), a pattern, an icon in the middle.
+const PAINTS := [Color(0.95, 0.55, 0.2), Color(0.88, 0.25, 0.22), Color(0.95, 0.82, 0.25), Color(0.4, 0.75, 0.35),
+	Color(0.25, 0.7, 0.75), Color(0.3, 0.45, 0.9), Color(0.6, 0.38, 0.85), Color(0.92, 0.5, 0.7),
+	Color(0.92, 0.92, 0.9), Color(0.2, 0.2, 0.24)]
+const PATTERNS := ["classic", "solid", "two-tone", "stripes", "band", "dots"]
+const START_PAINT := {"color": 0, "color2": 9, "pattern": "classic", "icon": ""}
+## Icons for the middle of the top, as little pictures ('#' filled).
+const ICONS := {
+	"star": [".....#.....", ".....#.....", "....###....", "###########", ".#########.", "..#######..", "...#####...", "..#######..", "..###.###..", ".##.....##.", ".#.......#."],
+	"heart": ["...........", ".###...###.", "#####.#####", "###########", "###########", ".#########.", "..#######..", "...#####...", "....###....", ".....#.....", "..........."],
+	"bolt": ["......###..", ".....###...", "....###....", "...###.....", "..########.", ".......###.", "......###..", ".....###...", "....##.....", "...#.......", "..........."],
+	"skull": ["...#####...", "..#######..", ".#########.", ".#..###..#.", ".#..###..#.", ".#########.", "..###.###..", "..#######..", "...#.#.#...", "...........", "..........."],
+	"eye": ["...........", "...#####...", ".##.....##.", "#...###...#", "#..#####..#", "#...###...#", ".##.....##.", "...#####...", "...........", "...........", "..........."],
+	"crown": ["...........", "#....#....#", "##..###..##", "###.###.###", "###########", "###########", "###########", "...........", "...........", "...........", "..........."],
+	"moon": ["....####...", "..###......", ".###.......", ".###.......", ".###.......", ".###.......", "..###......", "....####...", "...........", "...........", "..........."],
+	"ring": ["...#####...", "..##...##..", ".##.....##.", ".#.......#.", ".#.......#.", ".#.......#.", ".##.....##.", "..##...##..", "...#####...", "...........", "..........."],
+}
+const ICON_ORDER := ["", "star", "heart", "bolt", "skull", "eye", "crown", "moon", "ring"]
 
 
 ## Gear: things on top of your top. Each has levels 1-3 (a number per level);
@@ -137,15 +161,15 @@ static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
 
 ## The other tops: their look (mass, drain, spin, drive, scale, colour) and gear.
 const FOES := {
-	"mini": {"name": "MINI", "mass": 0.45, "drain": 4.6, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "gear": {}},
-	"pip": {"name": "PIP", "mass": 0.85, "drain": 3.8, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "gear": {}},
-	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 3.8, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"rifle": 1}},
-	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 3.6, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "gear": {"missiles": 1}},
-	"bram": {"name": "BRAM", "mass": 1.5, "drain": 3.0, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 8, "gear": {"guard": 1}},
-	"okko": {"name": "OKKO", "mass": 1.0, "drain": 3.4, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "gear": {"laser": 1}},
-	"vex": {"name": "VEX", "mass": 0.8, "drain": 4.0, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 4, "gear": {"blades": 2}},
-	"miner": {"name": "MINER", "mass": 0.9, "drain": 3.6, "spin": 75.0, "drive": 2.4, "scale": 0.95, "color": Color(0.6, 0.45, 0.3), "spikes": 5, "gear": {"mines": 1}},
-	"raz": {"name": "RAZ", "mass": 2.0, "drain": 2.6, "spin": 120.0, "drive": 0.8, "scale": 1.45, "color": Color(0.85, 0.25, 0.25), "spikes": 8, "gear": {"missiles": 2, "laser": 1, "guard": 1}},
+	"mini": {"name": "MINI", "mass": 0.45, "drain": 2.30, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "gear": {}},
+	"pip": {"name": "PIP", "mass": 0.85, "drain": 1.90, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "gear": {}},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 1.90, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"rifle": 1}},
+	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 1.80, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "gear": {"missiles": 1}},
+	"bram": {"name": "BRAM", "mass": 1.5, "drain": 1.50, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 8, "gear": {"guard": 1}},
+	"okko": {"name": "OKKO", "mass": 1.0, "drain": 1.70, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "gear": {"laser": 1}},
+	"vex": {"name": "VEX", "mass": 0.8, "drain": 2.00, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 4, "gear": {"blades": 2}},
+	"miner": {"name": "MINER", "mass": 0.9, "drain": 1.80, "spin": 75.0, "drive": 2.4, "scale": 0.95, "color": Color(0.6, 0.45, 0.3), "spikes": 5, "gear": {"mines": 1}},
+	"raz": {"name": "RAZ", "mass": 2.0, "drain": 1.30, "spin": 120.0, "drive": 0.8, "scale": 1.45, "color": Color(0.85, 0.25, 0.25), "spikes": 8, "gear": {"missiles": 2, "laser": 1, "guard": 1}},
 }
 
 ## The run, in order: fights (whose tops), shops, the boss at the end.

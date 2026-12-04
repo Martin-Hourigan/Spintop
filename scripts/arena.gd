@@ -148,6 +148,11 @@ func _ease(center: Vector2, view: float, dt: float) -> void:
 	_place_camera()
 
 
+## The camera on a point, at a height of view (eased there).
+func view_at(center: Vector2, view: float, dt: float) -> void:
+	_ease(center, view, dt)
+
+
 ## Straight to the whole bowl (no easing).
 func snap_all() -> void:
 	_view = FULL_VIEW
