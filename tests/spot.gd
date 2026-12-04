@@ -27,7 +27,16 @@ func frames(n: int) -> void:
 
 func _run() -> void:
 	await frames(2)
-	check(g.mode == "garage" and g.owned.size() == Data.START_OWNED.size(), "it opens in the garage, with the parts you start with")
+	check(g.mode == "menu" and not g.run_going, "it opens on the main menu (no run to continue)")
+	await frames(30)
+	check(g.you.spinning() and g.foe.spinning(), "  two tops battle behind it")
+	check(g.hud.menu_buttons().has("update") and not g.hud.menu_buttons().has("continue"), "  PLAY and the update button, no CONTINUE")
+	g.hud._tap(g.hud.menu_buttons().play.get_center())
+	check(g.mode == "garage" and g.owned.size() == Data.START_OWNED.size(), "PLAY: the garage, with the parts you start with")
+	g.hud._tap(g.hud.back_button().get_center())
+	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: back to the menu, now with CONTINUE")
+	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
+	check(g.mode == "garage", "  CONTINUE: the garage again")
 	g.cycle("ring")
 	check(g.parts.ring == "fang", "  a ring row tapped: the next ring you own", g.parts.ring)
 	g.cycle("ring")
@@ -35,6 +44,13 @@ func _run() -> void:
 	# the launch
 	g.start_match()
 	check(g.mode == "aim", "FIGHT: aim (a marker round the rim)")
+	g.hud._tap(g.hud.pause_button().get_center())
+	check(g.paused, "  the pause button: paused")
+	var a0: float = g.aim
+	await frames(5)
+	check(g.aim == a0, "  ...everything stopped")
+	g.hud._tap(g.hud.pause_buttons().resume.get_center())
+	check(not g.paused and g.mode == "aim", "  RESUME: back to it")
 	g.tap()
 	check(g.mode == "power", "  tap: the power meter")
 	g.power = 0.9
@@ -108,5 +124,10 @@ func _run() -> void:
 	var st: Dictionary = TopScript.stats_of({"ring": "saw", "weight": "light", "tip": "rubber"})
 	var st2: Dictionary = TopScript.stats_of({"ring": "dome", "weight": "rim", "tip": "needle"})
 	check(st.ATTACK > st2.ATTACK and st2.STAMINA > st.STAMINA and st2.DEFENCE > st.DEFENCE, "the parts add up: saw/rubber attacks, dome/rim/needle lasts and defends")
+	g.start_match()
+	g.pause(true)
+	g.hud._tap(g.hud.pause_buttons().menu.get_center())
+	check(g.mode == "menu" and not g.paused and g.run_going, "pause - MAIN MENU: the menu, the run kept")
+	check(g.Update.newer("v0.2", "0.1") and not g.Update.newer("v0.1", "0.1"), "the updater compares versions")
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)

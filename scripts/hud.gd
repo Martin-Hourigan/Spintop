@@ -26,7 +26,7 @@ func _input(e: InputEvent) -> void:
 		elif _down:
 			_down = false
 			var moved: Vector2 = e.position - _down_at
-			if moved.length() >= SWIPE and game.mode == "clash":
+			if moved.length() >= SWIPE and game.mode == "clash" and not game.paused:
 				game.nudge(moved)
 			else:
 				_tap(e.position)
@@ -52,6 +52,40 @@ func fight_button() -> Rect2:
 	return Rect2(s.x * 0.5 - 40, s.y - 27, 80, 20)
 
 
+## The main menu's buttons (CONTINUE only with a run going).
+func menu_buttons() -> Dictionary:
+	var s := _size()
+	var out := {}
+	var y := s.y * 0.5 + 40
+	if game.run_going:
+		out["continue"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
+		y += 28
+	out["play"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
+	out["update"] = Rect2(s.x * 0.5 - 60, y + 34, 120, 16)
+	return out
+
+
+## Top-left in the garage: back to the menu.
+func back_button() -> Rect2:
+	return Rect2(4, 4, 34, 14)
+
+
+## Under the top bar in a match: pause.
+func pause_button() -> Rect2:
+	return Rect2(_size().x * 0.5 - 7, 28, 14, 14)
+
+
+## The pause panel's buttons.
+func pause_buttons() -> Dictionary:
+	var s := _size()
+	var y := s.y * 0.5 - 30
+	return {
+		"resume": Rect2(s.x * 0.5 - 50, y, 100, 22),
+		"give_up": Rect2(s.x * 0.5 - 50, y + 28, 100, 22),
+		"menu": Rect2(s.x * 0.5 - 50, y + 56, 100, 22),
+	}
+
+
 func rush_button() -> Rect2:
 	var s := _size()
 	return Rect2(s.x - 70, s.y - 34, 60, 24)
@@ -67,8 +101,32 @@ func reward_rects() -> Array:
 
 
 func _tap(p: Vector2) -> void:
+	if game.paused:
+		var pb := pause_buttons()
+		if pb.resume.has_point(p):
+			game.pause(false)
+		elif pb.give_up.has_point(p):
+			game.give_up()
+		elif pb.menu.has_point(p):
+			game.give_up()
+			game.to_menu()
+		return
+	if game.mode in ["aim", "power", "clash", "round_end"] and pause_button().grow(4).has_point(p):
+		game.pause(true)
+		return
 	match game.mode:
+		"menu":
+			var mb := menu_buttons()
+			if mb.has("continue") and mb["continue"].has_point(p):
+				game.continue_run()
+			elif mb.play.has_point(p):
+				game.play()
+			elif mb.update.grow(3).has_point(p):
+				game.update_tap()
 		"garage":
+			if back_button().grow(3).has_point(p):
+				game.to_menu()
+				return
 			var rows := garage_rows()
 			for kind in rows:
 				if rows[kind].has_point(p):
@@ -111,6 +169,9 @@ func _bar(r: Rect2, frac: float, col: Color) -> void:
 func _draw() -> void:
 	var s := _size()
 	match game.mode:
+		"menu":
+			_draw_menu()
+			return
 		"garage":
 			_draw_garage()
 			return
@@ -147,6 +208,42 @@ func _draw() -> void:
 				_mid(s.y * 0.36 + 22, ("+%d YOU" if game.result_you else "+%d " + game.opponent().name) % Data.POINTS[game.result], Pal.PAPER)
 			if game.end_wait <= 0.0:
 				_mid(s.y * 0.36 + 36, "TAP", Pal.PAPER_DARK)
+	if game.mode in ["aim", "power", "clash", "round_end"]:
+		var pr := pause_button()
+		draw_rect(pr, Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(pr.position + Vector2(4, 3), Vector2(2, 8)), Pal.PAPER)
+		draw_rect(Rect2(pr.position + Vector2(8, 3), Vector2(2, 8)), Pal.PAPER)
+	if game.paused:
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
+		_mid(s.y * 0.5 - 56, "PAUSED", Pal.PAPER, 2)
+		var pb := pause_buttons()
+		_button(pb.resume, "RESUME", Pal.GOLD)
+		_button(pb.give_up, "GIVE UP", Pal.PAPER_DARK)
+		_button(pb.menu, "MAIN MENU", Pal.PAPER_DARK)
+
+
+func _button(r: Rect2, label: String, tint: Color) -> void:
+	_paper(r, tint)
+	_text(Vector2(roundf(r.get_center().x - Pal.width(label) * 0.5), roundf(r.get_center().y - 3)), label, Pal.INK)
+
+
+## The main menu: the name, PLAY (CONTINUE), updates, the version.
+func _draw_menu() -> void:
+	var s := _size()
+	draw_rect(Rect2(0, 0, s.x, 64), Color(0, 0, 0, 0.35))
+	_mid(16, "SPINTOP", Pal.GOLD, 3)
+	_mid(42, "LAUNCH. CLASH. KNOCK THEM OUT.", Pal.PAPER)
+	var mb := menu_buttons()
+	draw_rect(Rect2(0, mb.values()[0].position.y - 8, s.x, s.y), Color(0, 0, 0, 0.35))
+	if mb.has("continue"):
+		_button(mb["continue"], "CONTINUE", Pal.GOLD)
+		_button(mb.play, "NEW RUN", Pal.PAPER_DARK)
+	else:
+		_button(mb.play, "PLAY", Pal.GOLD)
+	var u: Rect2 = mb.update
+	draw_rect(u, Pal.PAPER_DARK, false, 1.0)
+	_text(Vector2(roundf(u.get_center().x - Pal.width(game.update_label()) * 0.5), u.position.y + 5), game.update_label(), Pal.PAPER_DARK)
+	_text(Vector2(4, s.y - 10), "V" + game.Update.current(), Pal.PAPER_DARK)
 
 
 ## Along the top: your spin and burst, theirs, and the points each.
@@ -184,7 +281,10 @@ func _draw_clash() -> void:
 ## they add up to, FIGHT.
 func _draw_garage() -> void:
 	var s := _size()
-	_mid(10, "SPINTOP", Pal.GOLD, 2)
+	_mid(10, "GARAGE", Pal.GOLD, 2)
+	var bb := back_button()
+	draw_rect(bb, Color(0, 0, 0, 0.45))
+	_text(bb.position + Vector2(4, 4), "< MENU", Pal.PAPER)
 	_mid(30, "NEXT: " + game.opponent().name + " - %d OF %d" % [game.rung + 1, Data.OPPONENTS.size()], Pal.PAPER)
 	var rows := garage_rows()
 	var panel := Rect2(6, rows.ring.position.y - 46, s.x - 12, s.y - rows.ring.position.y + 42)

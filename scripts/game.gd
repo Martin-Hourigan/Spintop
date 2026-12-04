@@ -13,12 +13,15 @@ const Data = preload("res://scripts/data.gd")
 const TopScript = preload("res://scripts/top.gd")
 const ArenaScript = preload("res://scripts/arena.gd")
 const HudScript = preload("res://scripts/hud.gd")
+const Update = preload("res://scripts/update.gd")
 
 var arena
 var hud
 var you  # your top
 var foe  # theirs
-var mode := "garage"  # garage, aim, power, clash, round_end, match_end, reward, champion
+var mode := "menu"  # menu, garage, aim, power, clash, round_end, match_end, reward, champion
+var paused := false  # in a match: the pause panel up, everything stopped
+var run_going := false  # a run's been started (the menu offers CONTINUE)
 var owned: Array = []
 var parts := {}
 var rung := 0  # which opponent on the ladder
@@ -38,6 +41,15 @@ var rewards: Array = []
 var _foe_think := 0.0
 var _hit_wait := 0.0  # the tops just clashed: a moment before they can again
 var _shake := 0.0
+# updates (phones): the latest release on GitHub, downloaded and handed to the installer
+var http: HTTPRequest
+var download: HTTPRequest
+var update_state := ""
+var update_tag := ""
+var update_url := ""
+var update_page := ""
+var update_asked := false
+var update_note := 0.0
 
 
 func _ready() -> void:
@@ -56,6 +68,11 @@ func _ready() -> void:
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
 	new_run()
+	to_menu()
+	if FileAccess.file_exists(Update.APK):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
+	if OS.has_feature("mobile"):
+		_check_update()
 	_dev_args.call_deferred()
 
 
@@ -80,6 +97,45 @@ func new_run() -> void:
 	owned = Data.START_OWNED.duplicate()
 	parts = Data.START.duplicate()
 	rung = 0
+	run_going = false
+	_to_garage()
+
+
+## The main menu: two tops battling on their own behind it.
+func to_menu() -> void:
+	mode = "menu"
+	paused = false
+	_demo_launch()
+
+
+func _demo_launch() -> void:
+	you.build(parts, Data.PLAYER_COLOR)
+	var o: Dictionary = Data.OPPONENTS[randi() % Data.OPPONENTS.size()]
+	foe.build({"ring": o.ring, "weight": o.weight, "tip": o.tip}, o.color)
+	var a := randf() * TAU
+	_launch_top(you, a, 0.8, false)
+	_launch_top(foe, a + PI, 0.8, false)
+
+
+## PLAY on the menu: a new run, to the garage.
+func play() -> void:
+	new_run()
+	run_going = true
+
+
+## CONTINUE on the menu: back to the garage of the run going.
+func continue_run() -> void:
+	_to_garage()
+
+
+func pause(on: bool) -> void:
+	if mode in ["aim", "power", "clash", "round_end"]:
+		paused = on
+
+
+## Give up the match from the pause panel: back to the garage, nothing lost.
+func give_up() -> void:
+	paused = false
 	_to_garage()
 
 
@@ -106,6 +162,7 @@ func cycle(kind: String) -> void:
 
 
 func start_match() -> void:
+	run_going = true
 	points = [0, 0]
 	_start_round()
 
@@ -153,6 +210,7 @@ func tap() -> void:
 					_to_garage()  # try again, perhaps with other parts
 		"champion":
 			new_run()
+			to_menu()
 
 
 func launch() -> void:
@@ -200,10 +258,18 @@ func rush() -> void:
 
 
 func _process(dt: float) -> void:
+	update_note -= dt
+	if paused:
+		hud.queue_redraw()
+		return
 	nudge_wait = maxf(0.0, nudge_wait - dt)
 	end_wait = maxf(0.0, end_wait - dt)
 	_shake = maxf(0.0, _shake - dt)
 	match mode:
+		"menu":
+			_demo_step(dt)
+			you.show_frame(dt)
+			foe.show_frame(dt)
 		"garage":
 			you.show_frame(dt)
 		"aim":
@@ -230,6 +296,27 @@ func _process(dt: float) -> void:
 			foe.show_frame(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
 	hud.queue_redraw()
+
+
+## Behind the menu: the tops battle forever (spin topped up, never out for long).
+func _demo_step(dt: float) -> void:
+	for t in [you, foe]:
+		if not t.spinning():
+			_demo_launch()
+			return
+		t.spin = t.max_spin * 0.8
+		t.burst = Data.BURST
+	for k in 4:
+		you.step(dt / 4)
+		foe.step(dt / 4)
+		for t in [you, foe]:
+			if t.p.length() > Data.ARENA_R - Data.TOP_R:  # the rim holds them in
+				var n: Vector2 = t.p.normalized()
+				t.p = n * (Data.ARENA_R - Data.TOP_R)
+				t.v -= n * maxf(0.0, t.v.dot(n)) * 1.5
+		_hit_wait = maxf(0.0, _hit_wait - dt / 4)
+		_collide(you, foe)
+	meter = 0
 
 
 ## The clash, dt at a time (in small steps): both tops move, the rim, the
@@ -381,3 +468,87 @@ func take(id: String) -> void:
 	parts[Data.kind_of(id)] = id  # try it straight away
 	rung += 1
 	_to_garage()
+
+
+# ── Updates (phones) ─────────────────────────────────────────────────────────
+
+func _check_update() -> void:
+	if http == null:
+		http = HTTPRequest.new()
+		add_child(http)
+		http.request_completed.connect(_on_release)
+	update_state = "checking"
+	if http.request(Update.API, ["User-Agent: Spintop", "Accept: application/vnd.github+json"]) != OK:
+		update_state = "failed"
+
+
+func _on_release(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var rel := {}
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		rel = Update.read_release(body.get_string_from_utf8())
+	if rel.is_empty():
+		update_state = "failed"
+		return
+	update_tag = rel.tag
+	update_url = rel.url
+	update_page = rel.page
+	update_state = "new" if Update.newer(update_tag, Update.current()) else "latest"
+	if update_state == "latest" and update_asked:
+		update_note = 2.0
+	update_asked = false
+
+
+func _download_update() -> void:
+	if download == null:
+		download = HTTPRequest.new()
+		download.use_threads = true
+		download.download_file = Update.APK
+		add_child(download)
+		download.request_completed.connect(_on_downloaded)
+	update_state = "downloading"
+	if download.request(update_url, ["User-Agent: Spintop"]) != OK:
+		update_state = "download_failed"
+
+
+func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or not FileAccess.file_exists(Update.APK):
+		update_state = "download_failed"
+		return
+	update_state = "ready"
+	Update.install()
+
+
+func update_label() -> String:
+	match update_state:
+		"checking":
+			return "CHECKING..."
+		"latest":
+			return "NO NEW VERSION" if update_note > 0.0 else "CHECK FOR UPDATES"
+		"new":
+			return "UPDATE TO " + update_tag
+		"downloading":
+			var size := download.get_body_size()
+			if size > 0:
+				return "DOWNLOADING %d" % (100 * download.get_downloaded_bytes() / size)
+			return "DOWNLOADING..."
+		"ready":
+			return "INSTALL " + update_tag
+		"download_failed":
+			return "FAILED. RETRY"
+	return "CHECK FOR UPDATES"
+
+
+func update_tap() -> void:
+	match update_state:
+		"new", "download_failed":
+			if OS.get_name() == "Android":
+				_download_update()
+			else:
+				OS.shell_open(update_page)
+		"ready":
+			Update.install()
+		"checking", "downloading":
+			pass
+		_:
+			update_asked = true
+			_check_update()
