@@ -33,6 +33,13 @@ const HEARTS := 3
 ## TIP - how cleanly it spins: the spin it loses a second.
 ## WEIGHT - how hard it is to knock about: its mass.
 ## LAUNCH - how hard you can launch it: its most spin.
+## In the clash: DASH (tap it, then where) - your top shoots that way. Your
+## aimed gear charges up and waits; tap it when it's ready, then where. While
+## you pick, time runs at SLOW.
+const DASH := {"speed": 6.5, "spin": 4.0, "charge": 4.0}
+const SLOW := 0.15
+const FOE_CHARGE := 1.35  # their aimed gear charges this much slower than yours
+
 const STAT_MAX := 8
 const STATS := ["tip", "weight", "launch"]
 const STAT_NAMES := {"tip": "TIP", "weight": "WEIGHT", "launch": "LAUNCH"}
@@ -67,18 +74,25 @@ static func player_look(stats: Dictionary) -> Dictionary:
 		"drive": 1.2, "scale": 1.0, "color": PLAYER_COLOR, "spikes": 6}
 
 
-## Gear: things on top of your top that work by themselves. Each has levels
-## 1-3 (a number per level); one in each slot. SLOTS: you start with one and
-## can buy more.
+## Gear: things on top of your top. Each has levels 1-3 (a number per level);
+## one in each slot. SLOTS: you start with one and can buy more. AIMED gear
+## charges up, then you aim it (theirs fire at you by themselves, with a
+## warning: a line before a laser, a circle where a missile lands); the rest
+## works by itself.
 const SLOTS := [1, 3]  # start, most
 const GEAR_MAX := 3
+const AIMED := ["rifle", "laser", "missiles"]
+const START_GEAR := {"rifle": 1}
 const GEAR := {
-	"missiles": {"name": "MISSILES", "line": "HOMING SHOTS",
-		"every": [2.6, 2.0, 1.5], "hit": [6.0, 8.0, 10.0], "push": 2.2, "speed": 5.5,
-		"show": [["EVERY", "every", "%.1fS"], ["HIT", "hit", "%d"]]},
-	"laser": {"name": "LASER", "line": "A SWEEPING BEAM",
-		"reach": [2.2, 2.7, 3.2], "drain": [10.0, 14.0, 18.0], "turn": 2.2,
-		"show": [["REACH", "reach", "%.1f"], ["BURN", "drain", "%d/S"]]},
+	"rifle": {"name": "RIFLE", "line": "A BURST OF THREE SHOTS",
+		"charge": [2.2, 1.8, 1.4], "hit": [3.0, 4.0, 5.0], "shots": 3, "push": 0.9, "speed": 13.0,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"]]},
+	"laser": {"name": "LASER", "line": "A BEAM TO THE RIM. HITS ALL IN LINE",
+		"charge": [5.0, 4.2, 3.4], "hit": [14.0, 18.0, 22.0], "push": 1.2, "warn": 0.6, "width": 0.3,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
+	"missiles": {"name": "MISSILES", "line": "LOBBED. BLASTS AN AREA. YOU TOO",
+		"charge": [4.2, 3.6, 3.0], "hit": [10.0, 13.0, 16.0], "blast": [1.3, 1.5, 1.7], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
 	"blades": {"name": "BLADES", "line": "REACH AND HARDER HITS",
 		"reach": [0.18, 0.26, 0.34], "atk": [1.3, 1.5, 1.7],
 		"show": [["REACH", "reach", "+%.2f"], ["HITS", "atk", "X%.1f"]]},
@@ -123,7 +137,8 @@ static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
 const FOES := {
 	"mini": {"name": "MINI", "mass": 0.45, "drain": 4.6, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "gear": {}},
 	"pip": {"name": "PIP", "mass": 0.85, "drain": 3.8, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "gear": {}},
-	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 3.8, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"missiles": 1}},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 3.8, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"rifle": 1}},
+	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 3.6, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "gear": {"missiles": 1}},
 	"bram": {"name": "BRAM", "mass": 1.5, "drain": 3.0, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 8, "gear": {"guard": 1}},
 	"okko": {"name": "OKKO", "mass": 1.0, "drain": 3.4, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "gear": {"laser": 1}},
 	"vex": {"name": "VEX", "mass": 0.8, "drain": 4.0, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 4, "gear": {"blades": 2}},
@@ -138,10 +153,10 @@ const RUN := [
 	{"kind": "fight", "foes": ["gunner"]},
 	{"kind": "shop"},
 	{"kind": "fight", "foes": ["mini", "mini", "mini", "mini", "mini"]},
-	{"kind": "fight", "foes": ["bram", "mini", "mini"]},
+	{"kind": "fight", "foes": ["bram", "miner"]},
 	{"kind": "fight", "foes": ["okko"]},
 	{"kind": "shop"},
-	{"kind": "fight", "foes": ["vex", "miner"]},
+	{"kind": "fight", "foes": ["vex", "bomber"]},
 	{"kind": "fight", "foes": ["gunner", "mini", "mini", "mini", "mini"]},
 	{"kind": "shop"},
 	{"kind": "boss", "foes": ["raz"]},

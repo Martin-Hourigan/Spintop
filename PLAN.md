@@ -13,7 +13,30 @@ with a fixed, nearly isometric camera.
 - Little enemy tops too: e.g. fight 5 little ones.
 - Picking anything shows what it changes.
 
-## Built (v0.3) - details are MY CALLS
+## Martin, 2026-12-05 (later)
+- A little strategy: you still don't steer, but a DASH, and you aim the
+  weapons. Laser = a beam shot out (not sweeping). Missiles fly up and down
+  with an area explosion. A rifle (plain shots).
+- Agreed: aimed gear waits for you to aim it; your own missile blast hurts
+  you too; time goes slow (not paused) while you pick.
+
+## Built (v0.5) - details are MY CALLS
+- Clash buttons along the bottom: DASH (every 4 s, -4 spin) + your aimed
+  gear. Tap one when it's ready (gold), then press-drag-let go in the bowl
+  to aim; time runs at 15% while aiming. Tap it again to not.
+- RIFLE (you start with it): a burst of 3 bullets in a line, 3/4/5 each,
+  ready every 2.2/1.8/1.4 s.
+- LASER: an instant beam to the rim, hits everything along it 14/18/22,
+  every 5/4.2/3.4 s.
+- MISSILES: lobbed onto a spot (0.8 s in the air, a circle shows where),
+  blast 1.3/1.5/1.7 wide, 10/13/16 to everything in it, yours too.
+- Theirs fire by themselves at you, charging 35% slower: lasers show a
+  flashing line for 0.6 s first, their missiles take 1.2 s and show a red
+  circle - dash out of the way.
+- New foe BOMBER (missiles); GUNNER has a rifle now. Rewards can offer a
+  slot.
+
+## Built (v0.3)
 - Menu (two tops battling behind it, PLAY / CONTINUE / NEW RUN, check for
   updates), pause in a fight (RESUME / RESTART / MAIN MENU).
 - A run of 12: fights, 3 shops, a boss (RAZ: missiles 2, laser, guard).

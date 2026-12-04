@@ -40,7 +40,7 @@ func _run() -> void:
 	check(g.you.spinning() and g.foes.size() == 1 and g.foes[0].spinning(), "  two tops battle behind it")
 	g.hud._tap(g.hud.menu_buttons().play.get_center())
 	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "PLAY: the first fight's screen")
-	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear.is_empty(), "  your top: stats at 1, one empty slot")
+	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear == Data.START_GEAR, "  your top: stats at 1, one slot (a rifle in it)")
 	check(g.foes.size() == 1 and g.foes_text() == "PIP", "  who's next shown", g.foes_text())
 	g.hud._tap(g.hud.back_button().get_center())
 	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
@@ -63,41 +63,86 @@ func _run() -> void:
 	check(g.paused and g.fight_time == t0, "the pause button: everything stops")
 	g.hud._tap(g.hud.pause_buttons().resume.get_center())
 	check(not g.paused, "  RESUME")
-	# gear: missiles
-	g.gear = {"missiles": 1}
-	g.slots = 1
-	g._prefight()
-	_launch()
-	g.you.missile_wait = 0.0
-	g.you.p = Vector2(-2, 0)
+	# DASH, aimed: slow while you pick, then it dashes there
+	check(g.actions() == ["dash", "rifle"], "the clash's buttons: DASH and your RIFLE", str(g.actions()))
+	g.you.p = Vector2(0, 0)
 	g.you.v = Vector2.ZERO
+	g.hud._tap(g.hud.action_rects().dash.get_center())
+	check(g.aiming == "dash", "  DASH tapped: aiming")
+	var ft: float = g.fight_time
+	await frames(6)
+	var slow: float = g.fight_time - ft
+	check(slow < 6.0 / 60.0 * 0.5, "  time slows while you pick", "%.3f" % slow)
+	g.aim_to(Vector2(3, 0))
+	check(g.aim_shown and g.aim_at == Vector2(3, 0), "  a finger down: the aim shown")
+	g.release_aim(Vector2(3, 0))
+	check(g.aiming == "" and g.you.v.x > 5.0 and not g.you.ready("dash"), "  let go: it dashes that way, DASH recharging")
+	# the rifle: a burst along a line, hits the first of theirs
+	g.you.charge.rifle = 0.0
+	g.you.p = Vector2(-2, 0)
 	g.foes[0].p = Vector2(2, 0)
 	g.foes[0].v = Vector2.ZERO
-	g._gear(0.01)
-	check(g.shots.size() == 1, "MISSILES: one fired")
 	var s0: float = g.foes[0].spin
-	for k in 90:
-		g.you.p = Vector2(-2, 0)
+	g.start_aim("rifle")
+	g.release_aim(Vector2(2, 0))
+	check(g.bullets.size() == Data.GEAR.rifle.shots, "RIFLE: a burst of %d" % Data.GEAR.rifle.shots)
+	for k in 40:
 		g.foes[0].p = Vector2(2, 0)
-		g.foes[0].v = Vector2.ZERO
-		g._shots_step(1.0 / 60.0)
-		if g.shots.is_empty():
-			break
-	check(g.shots.is_empty() and g.foes[0].spin < s0 - 4.0, "  it homes in and hits: spin lost", "%.1f > %.1f" % [s0, g.foes[0].spin])
-	# laser
+		g._bullets_step(1.0 / 60.0)
+	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 6.0, "  they hit it", "%.1f > %.1f" % [s0, g.foes[0].spin])
+	g.start_aim("rifle")
+	check(g.aiming == "", "  not ready again yet: can't aim it")
+	# laser: a beam to the rim, everything across it
 	g.gear = {"laser": 1}
+	g.stage = 1
 	g._prefight()
 	_launch()
-	g.you.p = Vector2(0, 0)
-	g.you.laser_a = 0.0
-	g.foes[0].p = Vector2(2.0, 0)
-	var s1: float = g.foes[0].spin
-	g._gear(0.5)
-	check(g.foes[0].spin < s1 - 3.0, "LASER: its beam burns what it's across", "%.1f > %.1f" % [s1, g.foes[0].spin])
-	g.you.laser_a = PI * 0.5
-	s1 = g.foes[0].spin
-	g._gear(0.5)
-	check(g.foes[0].spin == s1, "  pointing away: nothing")
+	g.you.p = Vector2(-3, 0)
+	g.foes[0].p = Vector2(0, 0.2)
+	g.foes[1].p = Vector2(2.5, -0.2)
+	g.foes[2].p = Vector2(0, 3)
+	var sp := [g.foes[0].spin, g.foes[1].spin, g.foes[2].spin]
+	g.you.charge.laser = 0.0
+	g.use(g.you, "laser", Vector2(0, 0))
+	check(g.foes[0].spin < sp[0] and g.foes[1].spin < sp[1] and g.foes[2].spin == sp[2], "LASER: hits everything along the line, nothing off it")
+	check(g.flashes.size() == 1, "  the beam shows")
+	# missiles: lobbed, land, blast an area - you too
+	g.gear = {"missiles": 1}
+	g.stage = 0
+	g._prefight()
+	_launch()
+	g.you.p = Vector2(-1.0, 0)
+	g.you.v = Vector2.ZERO
+	g.foes[0].p = Vector2(0.3, 0)
+	g.foes[0].v = Vector2.ZERO
+	g.you.charge.missiles = 0.0
+	var ys: float = g.you.spin
+	var fs: float = g.foes[0].spin
+	g.use(g.you, "missiles", Vector2(0, 0))
+	check(g.bombs.size() == 1, "MISSILES: one lobbed (a circle where it lands)")
+	g._bombs_step(Data.GEAR.missiles.flight * 0.5)
+	check(g.bombs.size() == 1 and g.bombs[0].node.position.y > 2.0 and g.foes[0].spin == fs, "  up in the air: nothing yet")
+	g._bombs_step(Data.GEAR.missiles.flight * 0.6)
+	check(g.bombs.is_empty() and g.foes[0].spin < fs - 5.0 and g.foes[0].v.x > 0.0, "  it lands: they lose spin, thrown out")
+	check(g.you.spin < ys and g.you.v.x < 0.0, "  ...and your own top, in the blast too")
+	# theirs fire by themselves: a laser warns first
+	g.gear = {}
+	g.stage = 6
+	g._prefight()
+	_launch()
+	var okko = g.foes[0]
+	okko.charge.laser = 0.0
+	okko.aim_wait = 0.0
+	g._gear(0.01)
+	check(not okko.warn.is_empty() and okko.warn.has("node") == false or not okko.warn.is_empty(), "their LASER: a warning line first")
+	var ys2: float = g.you.spin
+	g.you.p = okko.p + okko.warn.dir * 2.0
+	g.you.v = Vector2.ZERO
+	g._gear(Data.GEAR.laser.warn * 0.5)
+	check(g.you.spin >= ys2 - 1.0, "  not fired yet")
+	g.you.p = okko.p + okko.warn.dir * 2.0
+	g._gear(Data.GEAR.laser.warn)
+	check(g.you.spin < ys2 - 8.0 and okko.warn.is_empty(), "  then it fires along the line", "%.1f > %.1f" % [ys2, g.you.spin])
 	# mines
 	g.gear = {"mines": 1}
 	g._prefight()
@@ -139,7 +184,7 @@ func _run() -> void:
 	plain.free()
 	bladed.free()
 	# a swarm
-	g.gear = {}
+	g.gear = {"rifle": 1}
 	g.stage = 1
 	g._prefight()
 	check(g.foes.size() == 3 and g.foes_text() == "3 MINIS", "a swarm: 3 little tops", g.foes_text())
@@ -187,6 +232,8 @@ func _run() -> void:
 	g.stage = 3
 	g.gold = 40
 	g._to_stage()
+	g.slots = 1
+	g._open_shop()
 	check(g.mode == "shop" and g.offers.any(func(o): return o.kind == "slot"), "the shop: gear, a stat, a slot for sale")
 	var i_slot := -1
 	for i in g.offers.size():
@@ -220,20 +267,25 @@ func _run() -> void:
 	g.tap()
 	check(g.mode == "champion", "  beaten: CHAMPION")
 	# the lines on cards
-	var lines: Array = Data.gear_lines("missiles", 1, 2)
-	check(lines[0][1] == "2.6S>2.0S", "gear cards show the change", str(lines))
+	var lines: Array = Data.gear_lines("rifle", 1, 2)
+	check(lines[0][1] == "2.2S>1.8S", "gear cards show the change", str(lines))
 	check(g.Update.newer("v0.3", "0.2") and not g.Update.newer("v0.2", "0.2"), "the updater compares versions")
 	# fights play out by themselves, nothing breaks
 	for stage in [0, 4, 9, 11]:
 		g.play()
 		g.stage = stage
 		g.stats = {"tip": 4, "weight": 4, "launch": 4}
-		g.gear = {"missiles": 2, "laser": 1, "mines": 1}
+		g.gear = {"missiles": 2, "laser": 1, "rifle": 1}
 		g.slots = 3
 		g._prefight()
 		_launch()
 		var t := 0.0
 		while g.mode == "clash" and t < 60.0:
+			for id in g.actions():  # aims everything at the nearest as soon as it's ready
+				if g.you.ready(id) and id != "dash":
+					var near = g._nearest(g.you.p, g._enemies_of(0))
+					if near != null:
+						g.use(g.you, id, near.p)
 			g.step(1.0 / 30.0)
 			t += 1.0 / 30.0
 		check(g.mode == "fight_end", "  fight %d plays out by itself" % (stage + 1), "%s in %.0fs" % [g.result, t])

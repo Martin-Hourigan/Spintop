@@ -17,11 +17,37 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # smooth text
 
 
+var _holding := false  # a finger down aiming
+
+
+## Taps; and while aiming, a finger down / dragged shows the aim, up uses it.
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if not e.pressed:
+		if e.pressed:
+			if _aim_point(e.position):
+				_holding = true
+				game.aim_to(game.bowl_point(e.position))
+		elif _holding:
+			_holding = false
+			game.release_aim(game.bowl_point(e.position))
+		else:
 			_tap(e.position)
 		get_viewport().set_input_as_handled()
+	elif e is InputEventScreenDrag and _holding:
+		game.aim_to(game.bowl_point(e.position))
+		get_viewport().set_input_as_handled()
+
+
+## Whether a finger down here is aiming (not on a button).
+func _aim_point(p: Vector2) -> bool:
+	if game.mode != "clash" or game.paused or game.aiming == "":
+		return false
+	if pause_button().grow(4).has_point(p):
+		return false
+	for r in action_rects().values():
+		if r.grow(2).has_point(p):
+			return false
+	return true
 
 
 func _size() -> Vector2:
@@ -64,6 +90,19 @@ func slot_rects() -> Array:
 func fight_button() -> Rect2:
 	var s := _size()
 	return Rect2(s.x * 0.5 - 40, s.y - 30, 80, 20)
+
+
+## Along the bottom in the clash: DASH and your aimed gear.
+func action_rects() -> Dictionary:
+	var s := _size()
+	var ids: Array = game.actions()
+	var w := floorf((s.x - 12 - (ids.size() - 1) * 4) / ids.size())
+	w = minf(w, 60.0)
+	var x0 := roundf(s.x * 0.5 - (ids.size() * w + (ids.size() - 1) * 4) * 0.5)
+	var out := {}
+	for i in ids.size():
+		out[ids[i]] = Rect2(x0 + i * (w + 4), s.y - 40, w, 32)
+	return out
 
 
 func pause_button() -> Rect2:
@@ -113,6 +152,12 @@ func _tap(p: Vector2) -> void:
 		return
 	if game.mode in ["aim", "power", "clash"] and pause_button().grow(4).has_point(p):
 		game.pause(true)
+		return
+	if game.mode == "clash":
+		var ar := action_rects()
+		for id in ar:
+			if ar[id].grow(2).has_point(p):
+				game.start_aim(id)
 		return
 	match game.mode:
 		"menu":
@@ -285,6 +330,8 @@ func _draw() -> void:
 			_mid(s.y - 52, "TAP", Pal.PAPER)
 		"clash":
 			_draw_bars()
+			_draw_aim()
+			_draw_actions()
 		"fight_end":
 			_draw_bars()
 			var word: String = "YOU WIN" if game.won else {"out": "OUT!", "spin": "SPUN OUT", "time": "TOO SLOW"}.get(game.result, "YOU LOSE")
@@ -318,6 +365,68 @@ func _draw_strip() -> void:
 	_coin(Vector2(36, 3), game.gold)
 	var where: String = ("BOSS" if game.node().kind == "boss" else ("SHOP" if game.node().kind == "shop" else "FIGHT")) + " %d/%d" % [game.stage + 1, Data.RUN.size()]
 	_text(Vector2(s.x - 4 - _w(where), 4), where, Pal.PAPER)
+
+
+## DASH and your aimed gear: charging (filling), ready (gold), being aimed.
+func _draw_actions() -> void:
+	var ar := action_rects()
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 110.0)
+	for id in ar:
+		var r: Rect2 = ar[id]
+		var ready: bool = game.you.ready(id)
+		var full: float = game.you.charge_time(id)
+		var k: float = 1.0 - game.you.charge.get(id, 0.0) / maxf(0.01, full)
+		var tint := Pal.PAPER_DARK
+		if game.aiming == id:
+			tint = Pal.PAPER
+		elif ready:
+			tint = Pal.GOLD.lerp(Pal.PAPER, pulse * 0.35)
+		_paper(r, tint)
+		if not ready:
+			draw_rect(Rect2(r.position.x + 1, r.end.y - 1 - roundf((r.size.y - 2) * k), r.size.x - 2, roundf((r.size.y - 2) * k)), Color(1, 1, 1, 0.3))
+		var label: String = "DASH" if id == "dash" else Data.GEAR[id].name
+		_center(r, r.position.y + 7, label, Pal.INK if ready else Pal.PENCIL)
+		if id != "dash":
+			_center(r, r.position.y + 18, "LV%d" % game.gear[id], Pal.PENCIL)
+		if game.aiming == id:
+			draw_rect(r.grow(2), Data.PLAYER_COLOR, false, 2.0)
+
+
+## While aiming: a line from your top to where it's aimed (to the rim for a
+## laser), or the blast's circle for a missile.
+func _draw_aim() -> void:
+	if game.aiming == "":
+		return
+	var s := _size()
+	_mid(42, "AIM", Pal.PAPER, 2)
+	if not game.aim_shown:
+		return
+	var cam: Camera3D = game.arena.camera
+	var from: Vector2 = game.you.p
+	var to: Vector2 = game.aim_at
+	var sp := func(q: Vector2) -> Vector2: return cam.unproject_position(Vector3(q.x, Data.bowl_height(q.length()) + 0.4, q.y))
+	var col := Data.PLAYER_COLOR
+	match game.aiming:
+		"missiles":
+			var blast := Data.gear_val("missiles", "blast", game.gear.missiles)
+			var pts := PackedVector2Array()
+			for k in 33:
+				pts.append(sp.call(to + Vector2(cos(TAU * k / 32.0), sin(TAU * k / 32.0)) * blast))
+			draw_polyline(pts, col, 1.5)
+			_dashed(sp.call(from), sp.call(to), col)
+		"laser":
+			var d := (to - from).normalized()
+			draw_line(sp.call(from), sp.call(game._to_rim(from, d)), Color(1, 0.3, 0.25, 0.9), 1.5)
+		_:
+			_dashed(sp.call(from), sp.call(to), col)
+			draw_circle(sp.call(to), 2.5, col)
+
+
+func _dashed(a: Vector2, b: Vector2, col: Color) -> void:
+	var n := int(a.distance_to(b) / 6.0)
+	for k in n:
+		if k % 2 == 0:
+			draw_line(a.lerp(b, k / float(n)), a.lerp(b, (k + 1) / float(n)), col, 1.5)
 
 
 ## A spin bar over every top still going.

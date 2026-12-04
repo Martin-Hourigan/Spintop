@@ -41,7 +41,12 @@ var result := ""  # won, out, spin, time
 var won := false
 var gold_won := 0
 var end_wait := 0.0
-var shots: Array = []  # missiles: {p, v, team, hit, push, target, node, life}
+var bullets: Array = []  # {p, v, team, hit, push, node, life}
+var bombs: Array = []  # lobbed missiles: {from, to, t, flight, team, hit, blast, node, mark, gone}
+var flashes: Array = []  # beams and blasts fading: {node, life, full, grow, size}
+var aiming := ""  # what you're aiming: dash or a gear ("": nothing)
+var aim_at := Vector2.ZERO  # where (on the bowl)
+var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
 var _pair_wait := {}  # two tops just clashed: a moment before they can again
 var _shake := 0.0
@@ -116,7 +121,7 @@ func _dev_args() -> void:
 
 func new_run() -> void:
 	stats = Data.START_STATS.duplicate()
-	gear = {}
+	gear = Data.START_GEAR.duplicate()
 	slots = Data.SLOTS[0]
 	hearts = Data.HEARTS
 	gold = 0
@@ -157,8 +162,8 @@ func to_menu() -> void:
 
 func _demo_launch() -> void:
 	_clear_fight()
-	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}), {"missiles": 1}, 0)
-	var f = _make_foe(["okko", "vex", "miner", "bram"].pick_random())
+	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}), {"rifle": 1, "missiles": 1}, 0)
+	var f = _make_foe(["okko", "vex", "bomber", "gunner"].pick_random())
 	var a := randf() * TAU
 	_launch_top(you, a, 0.8, false)
 	_launch_top(f, a + PI, 0.8, false)
@@ -195,12 +200,23 @@ func _place_foes(across: float) -> void:
 
 
 func _clear_fight() -> void:
+	for t in tops():
+		_unwarn(t)
 	for f in foes:
 		f.queue_free()
 	foes.clear()
-	for s in shots:
-		s.node.queue_free()
-	shots.clear()
+	for b in bullets:
+		b.node.queue_free()
+	bullets.clear()
+	for b in bombs:
+		b.node.queue_free()
+		b.mark.queue_free()
+	bombs.clear()
+	for f in flashes:
+		f.node.queue_free()
+	flashes.clear()
+	aiming = ""
+	aim_shown = false
 	for m in mines:
 		m.node.queue_free()
 	mines.clear()
@@ -311,9 +327,12 @@ func _process(dt: float) -> void:
 				power = 0.0
 				power_dir = 1.0
 		"clash":
+			dt *= Data.SLOW if aiming != "" else 1.0
 			step(dt)
 		"fight_end":
-			_shots_step(dt)  # what's in the air flies on
+			_bullets_step(dt)  # what's in the air flies on
+			_bombs_step(dt)
+			_flashes_step(dt)
 	for t in tops():
 		t.show_frame(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
@@ -328,6 +347,9 @@ func _demo_step(dt: float) -> void:
 			return
 		t.spin = t.max_spin * 0.8
 	_sim(dt, true)
+	if bullets.size() + bombs.size() > 30:
+		_clear_fight()
+		_demo_launch()
 
 
 ## The clash, dt at a time: the tops, their gear, how it ends.
@@ -353,8 +375,10 @@ func _sim(dt: float, held: bool) -> void:
 		for i in all.size():
 			for j in range(i + 1, all.size()):
 				_collide(all[i], all[j])
-	_gear(dt)
-	_shots_step(dt)
+	_gear(dt, held)
+	_bullets_step(dt)
+	_bombs_step(dt)
+	_flashes_step(dt)
 	_mines_step(dt)
 
 
@@ -439,37 +463,106 @@ func _nearest(at: Vector2, list: Array):
 	return best
 
 
-## Every top's gear, working by itself: missiles fired, mines dropped, the
-## laser burning what it sweeps across, the magnet pulling the nearest in.
-func _gear(dt: float) -> void:
+## Every top's gear: charging; theirs aimed at you and fired when ready (a
+## laser after its warning line); mines dropped; magnets pulling. Yours waits
+## for you to aim it (behind the menu both sides fire by themselves).
+func _gear(dt: float, auto_all := false) -> void:
 	for t in tops():
 		if not t.spinning():
+			_unwarn(t)
 			continue
+		t.recharge(dt)
 		var enemies := _enemies_of(t.team)
 		if enemies.is_empty():
 			continue
-		if t.lv("missiles") > 0:
-			t.missile_wait -= dt
-			if t.missile_wait <= 0.0:
-				t.missile_wait = Data.gear_val("missiles", "every", t.lv("missiles"))
-				_fire(t, _nearest(t.p, enemies))
+		if t.team == 1 or auto_all:
+			_think(t, enemies, dt)
 		if t.lv("mines") > 0:
 			t.mine_wait -= dt
 			if t.mine_wait <= 0.0:
 				t.mine_wait = Data.gear_val("mines", "every", t.lv("mines"))
 				_drop_mine(t)
-		if t.lv("laser") > 0:
-			var b: Array = t.beam()
-			for o in enemies:
-				if _seg_dist(o.p, b[0], b[1]) < o.radius():
-					_hurt(o, Data.gear_val("laser", "drain", t.lv("laser")) * dt)
-					if randf() < dt * 12.0:
-						arena.sparks(_at3(o.p), 0.5)
 		if t.lv("magnet") > 0:
 			var o = _nearest(t.p, enemies)
 			var d: Vector2 = t.p - o.p
 			if d.length() < Data.GEAR.magnet.range and d.length() > 0.01:
 				o.v += d.normalized() * Data.gear_val("magnet", "pull", t.lv("magnet")) * dt / o.mass
+
+
+## A top firing by itself: at the nearest of the other side, a moment after
+## its gear's ready; a laser warns first (a line), then fires along it.
+func _think(t, enemies: Array, dt: float) -> void:
+	if not t.warn.is_empty():
+		t.warn.time -= dt
+		_show_warn(t)
+		if t.warn.time <= 0.0:
+			var dir: Vector2 = t.warn.dir
+			_unwarn(t)
+			_laser(t, dir)
+		return
+	t.aim_wait -= dt
+	if t.aim_wait > 0.0:
+		return
+	var target = _nearest(t.p, enemies)
+	for id in Data.AIMED:
+		if t.ready(id):
+			t.aim_wait = randf_range(0.3, 1.0)
+			match id:
+				"rifle":
+					use(t, id, target.p + target.v * 0.15)
+				"missiles":
+					use(t, id, target.p)
+				"laser":
+					t.warn = {"dir": (target.p - t.p).normalized(), "time": Data.GEAR.laser.warn}
+					t.charge.laser = t.charge_time("laser")
+			return
+
+
+## A laser's warning: a thin red line from it, the way it'll fire.
+func _show_warn(t) -> void:
+	if not t.warn.has("node"):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 0.03, 0.06)
+		mi.mesh = bm
+		mi.material_override = _glow(Color(1.0, 0.2, 0.2, 0.5))
+		arena.add_child(mi)
+		t.warn.node = mi
+	var a: Vector2 = t.p
+	var b: Vector2 = _to_rim(a, t.warn.dir)
+	_place_beam(t.warn.node, a, b, 0.9 * t.size)
+	t.warn.node.visible = int(Time.get_ticks_msec() / 80) % 2 == 0
+
+
+func _unwarn(t) -> void:
+	if t.warn.has("node"):
+		t.warn.node.queue_free()
+	t.warn = {}
+
+
+func _glow(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+## A box mesh stretched from a to b (on the bowl), at a height.
+func _place_beam(mi: MeshInstance3D, a: Vector2, b: Vector2, h: float) -> void:
+	var mid := (a + b) * 0.5
+	mi.position = _at3(mid) + Vector3(0, h, 0)
+	mi.scale = Vector3(maxf(0.01, a.distance_to(b)), 1, 1)
+	var d := b - a
+	mi.rotation = Vector3(0, -atan2(d.y, d.x), 0)
+
+
+## From a, along d, to the rim.
+static func _to_rim(a: Vector2, d: Vector2) -> Vector2:
+	var ad := a.dot(d)
+	var s := -ad + sqrt(maxf(0.0, ad * ad - (a.length_squared() - Data.ARENA_R * Data.ARENA_R)))
+	return a + d * s
 
 
 static func _seg_dist(q: Vector2, a: Vector2, b: Vector2) -> float:
@@ -478,49 +571,216 @@ static func _seg_dist(q: Vector2, a: Vector2, b: Vector2) -> float:
 	return q.distance_to(a + ab * k)
 
 
-func _fire(t, target) -> void:
-	var dir: Vector2 = (target.p - t.p).normalized().rotated(randf_range(-0.9, 0.9))
+# ── Yours: DASH and aimed gear ───────────────────────────────────────────────
+
+## What you can use in the clash, in order: DASH, then your aimed gear.
+func actions() -> Array:
+	var out := ["dash"]
+	for id in Data.AIMED:
+		if gear.has(id):
+			out.append(id)
+	return out
+
+
+## Tap DASH or a ready gear: aim it (time slows). Tap it again: don't.
+func start_aim(id: String) -> void:
+	if mode != "clash" or not you.ready(id):
+		return
+	aiming = "" if aiming == id else id
+	aim_shown = false
+
+
+## A finger down / moving while aiming: where it's aimed.
+func aim_to(at: Vector2) -> void:
+	if aiming != "":
+		aim_at = at
+		aim_shown = true
+
+
+## The finger up: used there.
+func release_aim(at: Vector2) -> void:
+	if aiming == "" or not you.ready(aiming):
+		aiming = ""
+		return
+	var id := aiming
+	aiming = ""
+	aim_shown = false
+	use(you, id, at)
+
+
+## Where a point on the screen is on the bowl.
+func bowl_point(screen: Vector2) -> Vector2:
+	var cam: Camera3D = arena.camera
+	var o := cam.project_ray_origin(screen)
+	var n := cam.project_ray_normal(screen)
+	if absf(n.y) < 0.001:
+		return Vector2.ZERO
+	var k := (0.3 - o.y) / n.y
+	var hit := o + n * k
+	return Vector2(hit.x, hit.z)
+
+
+## A top uses DASH or aimed gear at a point: dashes there, fires a burst, a
+## beam, or lobs a missile.
+func use(t, id: String, at: Vector2) -> void:
+	if not t.ready(id):
+		return
+	t.charge[id] = t.charge_time(id)
+	var d: Vector2 = at - t.p
+	if d.length() < 0.01:
+		d = Vector2.RIGHT
+	var dir := d.normalized()
+	match id:
+		"dash":
+			t.v = dir * Data.DASH.speed
+			t.spin = maxf(1.0, t.spin - Data.DASH.spin)
+			arena.sparks(_at3(t.p), 1.0)
+		"rifle":
+			for k in int(Data.GEAR.rifle.shots):
+				var bd := dir.rotated(randf_range(-0.05, 0.05))
+				_bullet(t, t.p + bd * t.radius() - bd * k * 0.6, bd, Data.gear_val("rifle", "hit", t.lv("rifle")))
+		"laser":
+			_laser(t, dir)
+		"missiles":
+			_lob(t, at)
+
+
+func _bullet(t, at: Vector2, dir: Vector2, hit: float) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.14, 0.14, 0.14)
+	bm.size = Vector3(0.22, 0.07, 0.07)
 	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1.0, 0.6, 0.2)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = m
+	mi.material_override = _glow(Color(1.0, 0.9, 0.5))
+	mi.rotation.y = -atan2(dir.y, dir.x)
 	arena.add_child(mi)
-	var start: Vector2 = t.p + dir * t.radius()
-	mi.position = _at3(start) + Vector3(0, 0.7, 0)
-	shots.append({"p": start, "v": dir * Data.GEAR.missiles.speed, "team": t.team, "target": target,
-		"hit": Data.gear_val("missiles", "hit", t.lv("missiles")), "push": Data.GEAR.missiles.push, "node": mi, "life": 3.0})
+	mi.position = _at3(at) + Vector3(0, 0.6, 0)
+	bullets.append({"p": at, "v": dir * Data.GEAR.rifle.speed, "team": t.team, "hit": hit,
+		"push": Data.GEAR.rifle.push, "node": mi, "life": 1.5})
 
 
-## Missiles fly, turning towards their target, and hit whatever of the other
-## side they touch.
-func _shots_step(dt: float) -> void:
-	for s in shots:
-		s.life -= dt
-		var target = s.target
-		if target == null or not is_instance_valid(target) or not target.spinning():
-			target = _nearest(s.p, _enemies_of(s.team))
-			s.target = target
-		if target != null:
-			var want: Vector2 = (target.p - s.p).normalized() * Data.GEAR.missiles.speed
-			s.v = s.v.lerp(want, clampf(dt * 3.0, 0.0, 1.0)).normalized() * Data.GEAR.missiles.speed
-		s.p += s.v * dt
-		s.node.position = _at3(s.p) + Vector3(0, 0.7, 0)
+## Bullets fly straight and hit the first top of the other side they touch.
+func _bullets_step(dt: float) -> void:
+	for b in bullets:
+		b.life -= dt
+		b.p += b.v * dt
+		b.node.position = _at3(b.p) + Vector3(0, 0.6, 0)
 		for o in tops():
-			if o.team != s.team and o.spinning() and o.p.distance_to(s.p) < o.radius():
-				_hurt(o, s.hit)
-				o.v += s.v.normalized() * s.push / o.mass
-				arena.sparks(_at3(s.p), 2.0)
-				s.life = 0.0
+			if o.team != b.team and o.spinning() and o.p.distance_to(b.p) < o.radius():
+				_hurt(o, b.hit)
+				o.v += b.v.normalized() * b.push / o.mass
+				arena.sparks(_at3(b.p), 0.8)
+				b.life = 0.0
 				break
-		if s.p.length() > Data.ARENA_R + 2.0:
-			s.life = 0.0
-		if s.life <= 0.0:
-			s.node.queue_free()
-	shots = shots.filter(func(s): return s.life > 0.0)
+		if b.p.length() > Data.ARENA_R + 1.0:
+			b.life = 0.0
+		if b.life <= 0.0:
+			b.node.queue_free()
+	bullets = bullets.filter(func(b): return b.life > 0.0)
+
+
+## A laser: a beam from the top to the rim; every top of the other side across
+## it loses spin and is pushed along it.
+func _laser(t, dir: Vector2) -> void:
+	var a: Vector2 = t.p + dir * Data.TOP_R * t.size
+	var b := _to_rim(t.p, dir)
+	var hit := Data.gear_val("laser", "hit", t.lv("laser"))
+	for o in tops():
+		if o.team != t.team and o.spinning() and _seg_dist(o.p, a, b) < o.radius() + Data.GEAR.laser.width * 0.5:
+			_hurt(o, hit)
+			o.v += dir * Data.GEAR.laser.push / o.mass
+			arena.sparks(_at3(o.p), 2.5)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1, 0.12, Data.GEAR.laser.width)
+	mi.mesh = bm
+	mi.material_override = _glow(Color(1.0, 0.3, 0.25))
+	arena.add_child(mi)
+	_place_beam(mi, a, b, 0.9 * t.size)
+	flashes.append({"node": mi, "life": 0.25, "full": 0.25, "grow": false})
+	if t == you:
+		_shake = 0.1
+
+
+## A missile lobbed: up and down onto a spot (a circle shows where), then it
+## blows up.
+func _lob(t, at: Vector2) -> void:
+	if at.length() > Data.ARENA_R - 0.2:
+		at = at.normalized() * (Data.ARENA_R - 0.2)
+	var blast := Data.gear_val("missiles", "blast", t.lv("missiles"))
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.18, 0.18, 0.3)
+	mi.mesh = bm
+	mi.material_override = _glow(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
+	arena.add_child(mi)
+	var mark := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = blast
+	cm.bottom_radius = blast
+	cm.height = 0.02
+	mark.mesh = cm
+	mark.material_override = _glow(Color(1.0, 0.5, 0.2, 0.3) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.35))
+	mark.position = _at3(at) + Vector3(0, 0.05, 0)
+	arena.add_child(mark)
+	var flight: float = Data.GEAR.missiles.flight if t.team == 0 else Data.GEAR.missiles.foe_flight
+	bombs.append({"from": t.p, "to": at, "t": 0.0, "flight": flight, "team": t.team,
+		"hit": Data.gear_val("missiles", "hit", t.lv("missiles")), "blast": blast, "node": mi, "mark": mark, "gone": false})
+	_bombs_step(0.0)
+
+
+## Missiles arc over and land: everything in the blast (yours too) loses spin
+## and is thrown out from the middle of it.
+func _bombs_step(dt: float) -> void:
+	for b in bombs:
+		b.t += dt / b.flight
+		var k: float = clampf(b.t, 0.0, 1.0)
+		var at: Vector2 = b.from.lerp(b.to, k)
+		b.node.position = _at3(at) + Vector3(0, 0.6 + 4.0 * 3.0 * k * (1.0 - k), 0)
+		b.node.rotation.x = lerpf(-1.2, 1.2, k)
+		b.mark.visible = b.t < 0.75 or int(Time.get_ticks_msec() / 70) % 2 == 0
+		if b.t < 1.0:
+			continue
+		for o in tops():
+			if not o.spinning():
+				continue
+			var d: Vector2 = o.p - b.to
+			if d.length() < b.blast + o.radius() * 0.5:
+				_hurt(o, b.hit)
+				var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
+				o.v += away * Data.GEAR.missiles.push / o.mass
+		arena.sparks(_at3(b.to), 6.0)
+		var ring := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.0
+		cm.bottom_radius = 1.0
+		cm.height = 0.05
+		ring.mesh = cm
+		ring.material_override = _glow(Color(1.0, 0.75, 0.3, 0.6))
+		ring.position = _at3(b.to) + Vector3(0, 0.1, 0)
+		ring.scale = Vector3(b.blast * 0.3, 1, b.blast * 0.3)
+		arena.add_child(ring)
+		flashes.append({"node": ring, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast})
+		_shake = 0.2
+		b.gone = true
+		b.node.queue_free()
+		b.mark.queue_free()
+	bombs = bombs.filter(func(b): return not b.gone)
+
+
+## Beams and blasts fading out.
+func _flashes_step(dt: float) -> void:
+	for f in flashes:
+		f.life -= dt
+		var k: float = 1.0 - f.life / f.full
+		if f.grow:
+			var r: float = lerpf(0.3, 1.0, k) * f.size
+			f.node.scale = Vector3(r, 1, r)
+		var m: StandardMaterial3D = f.node.material_override
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color.a = clampf(1.0 - k, 0.0, 1.0)
+		if f.life <= 0.0:
+			f.node.queue_free()
+	flashes = flashes.filter(func(f): return f.life > 0.0)
 
 
 func _drop_mine(t) -> void:
@@ -610,9 +870,11 @@ func free_slots() -> int:
 
 
 ## Everything you could get now: +1 to a stat, gear new (with a free slot,
-## unless any is wanted) or a level up.
+## unless any is wanted) or a level up, a slot.
 func _pool(need_slot := true) -> Array:
 	var out := []
+	if need_slot and slots < Data.SLOTS[1]:
+		out.append({"kind": "slot", "id": "slot", "price": Data.PRICES.slot})
 	for s in Data.STATS:
 		if stats[s] < Data.STAT_MAX:
 			out.append({"kind": "stat", "id": s, "price": Data.PRICES.stat})

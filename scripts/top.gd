@@ -2,7 +2,7 @@ extends Node3D
 ## One spinning top: how it's built (its look: mass, spin, size, colour; its
 ## gear), how it moves on the bowl by itself (the slope, its drive, grip, spin
 ## running down), and how it looks (spinning, wobbling as it slows, toppling,
-## flying out) - its gear on it, a laser's beam sweeping round.
+## flying out) - its gear on it.
 
 const Data = preload("res://scripts/data.gd")
 
@@ -22,13 +22,13 @@ var color := Color.WHITE
 var atk := 1.0  # blades: hits harder
 var reach := 0.0  # blades: reaches further
 var guard := 0.0  # guard: this much less spin lost to hits
-var missile_wait := 1.0
+var charge := {}  # aimed gear and DASH -> seconds till ready (0: ready)
 var mine_wait := 1.5
-var laser_a := 0.0  # where its laser points
+var aim_wait := 0.0  # theirs: a moment between seeing a shot ready and taking it
+var warn := {}  # theirs, a laser about to fire: {at: where it's aimed, time}
 
 var _tilt: Node3D  # leans as it wobbles
 var _body: Node3D  # turns with the spin
-var _beam: MeshInstance3D
 var _angle := 0.0
 var _wobble := 0.0
 var _fly := Vector3.ZERO
@@ -60,9 +60,14 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	atk = Data.gear_val("blades", "atk", lv("blades")) if lv("blades") > 0 else 1.0
 	reach = Data.gear_val("blades", "reach", lv("blades")) if lv("blades") > 0 else 0.0
 	guard = Data.gear_val("guard", "cut", lv("guard")) if lv("guard") > 0 else 0.0
-	missile_wait = randf_range(0.8, 1.6)
+	charge = {}
+	for id in Data.AIMED:
+		if lv(id) > 0:
+			charge[id] = charge_time(id) * randf_range(0.4, 0.8)
+	charge["dash"] = 0.0
 	mine_wait = randf_range(1.0, 2.0)
-	laser_a = randf() * TAU
+	warn = {}
+	aim_wait = randf_range(0.2, 0.8)
 	_build(int(look.get("spikes", 6)))
 	state = "idle"
 	spin = 0.0
@@ -139,17 +144,13 @@ func _build(spikes: int) -> void:
 		eye.radius = 0.09
 		eye.height = 0.18
 		_add(eye, Vector3(0, ring_y + 0.2, 0), Color(1.0, 0.2, 0.2))
-		_beam = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1, 0.05, 0.05)
-		_beam.mesh = bm
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(1.0, 0.25, 0.2)
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_beam.material_override = m
-		add_child(_beam)
-	else:
-		_beam = null
+	if lv("rifle") > 0:
+		var barrel := BoxMesh.new()
+		barrel.size = Vector3(0.06, 0.06, 0.34)
+		_add(barrel, Vector3(0.0, ring_y + 0.12, 0.2), dark)
+		var stock := BoxMesh.new()
+		stock.size = Vector3(0.12, 0.08, 0.12)
+		_add(stock, Vector3(0.0, ring_y + 0.12, 0.02), Color(0.45, 0.32, 0.2))
 	if lv("magnet") > 0:
 		for side in [-1, 1]:
 			var arm := BoxMesh.new()
@@ -197,24 +198,30 @@ func step(dt: float) -> void:
 	v *= exp(-(Data.GRIP * 0.8 + Data.AIR) * dt)
 	p += v * dt
 	spin -= (drain + v.length() * Data.SPEED_DRAIN) * dt
-	if lv("laser") > 0:
-		laser_a = wrapf(laser_a + Data.GEAR.laser.turn * dt, 0.0, TAU)
 	if spin <= 0.0:
 		spin = 0.0
 		state = "toppled"
 
 
-## Where its laser's beam starts and ends (on the bowl, x/z).
-func beam() -> Array:
-	var d := Vector2(cos(laser_a), sin(laser_a))
-	var r := Data.TOP_R * size
-	return [p + d * r, p + d * (r + Data.gear_val("laser", "reach", lv("laser")))]
+## How long its aimed gear (or DASH) takes to charge.
+func charge_time(id: String) -> float:
+	if id == "dash":
+		return Data.DASH.charge
+	return Data.gear_val(id, "charge", lv(id)) * (Data.FOE_CHARGE if team == 1 else 1.0)
+
+
+## Its aimed gear and DASH charging (theirs too).
+func recharge(dt: float) -> void:
+	for id in charge:
+		charge[id] = maxf(0.0, charge[id] - dt)
+
+
+func ready(id: String) -> bool:
+	return charge.has(id) and charge[id] <= 0.0 and spinning()
 
 
 ## How it looks this frame.
 func show_frame(dt: float) -> void:
-	if _beam:
-		_beam.visible = state == "spinning"
 	if state == "out":
 		_fly.y -= Data.GRAVITY * dt
 		position += _fly * dt
@@ -234,13 +241,6 @@ func show_frame(dt: float) -> void:
 	if state == "idle":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
-	if _beam and _beam.visible:
-		var b := beam()
-		var mid: Vector2 = (b[0] + b[1]) * 0.5 - p
-		var len: float = (b[1] - b[0]).length()
-		_beam.scale = Vector3(len, 1, 1)
-		_beam.position = Vector3(mid.x, 0.75 * size, mid.y)
-		_beam.rotation.y = -laser_a
 
 
 ## Knocked out over the rim: flies off outward and falls.
