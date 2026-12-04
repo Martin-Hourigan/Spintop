@@ -36,6 +36,18 @@ with a fixed, nearly isometric camera.
   8/7/6 s, starts each fight empty.
 - RIFLE shots by level 1/2/3, 4 each.
 
+## Martin, 2026-12-05 (physics)
+- Stopped / knocked-out tops must really interact with the playfield, not
+  animate and clip through the floor.
+
+## Built (after v0.6, not released)
+- A top that stops or is knocked out becomes a real physics body (Jolt):
+  a squat cylinder on a small tip, mass from its weight. It falls over onto
+  the bowl and slides down it; knocked out, it's thrown up and out over the
+  rim (2.6-4 m/s out, 4.5 up) and bounces on the table. Bowl, rim, outer
+  wall and table are solid. Spinning tops carry an invisible block that
+  shoves fallen ones aside (spinning tops still move by their own rules).
+
 ## Built (v0.5) - details are MY CALLS
 - Clash buttons along the bottom: DASH (every 4 s, -4 spin) + your aimed
   gear. Tap one when it's ready (gold), then press-drag-let go in the bowl

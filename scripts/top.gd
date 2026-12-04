@@ -1,8 +1,10 @@
 extends Node3D
 ## One spinning top: how it's built (its look: mass, spin, size, colour; its
 ## gear), how it moves on the bowl by itself (the slope, its drive, grip, spin
-## running down), and how it looks (spinning, wobbling as it slows, toppling,
-## flying out) - its gear on it.
+## running down), and how it looks (spinning, wobbling as it slows) - its gear
+## on it. Once it's stopped or knocked out it's a real physics body: it falls
+## over onto the bowl, slides, flies over the rim, bounces on the table. While
+## it spins, an invisible block moves with it, shoving the fallen ones aside.
 
 const Data = preload("res://scripts/data.gd")
 
@@ -32,7 +34,11 @@ var _tilt: Node3D  # leans as it wobbles
 var _body: Node3D  # turns with the spin
 var _angle := 0.0
 var _wobble := 0.0
-var _fly := Vector3.ZERO
+var _rb: RigidBody3D  # stopped / knocked out: the body physics moves
+var _push: AnimatableBody3D  # spinning: shoves the fallen tops
+const WORLD_LAYER := 1
+const FALLEN_LAYER := 2
+const PUSH_LAYER := 4
 
 
 func radius() -> float:
@@ -73,13 +79,24 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	state = "idle"
 	spin = 0.0
 	v = Vector2.ZERO
-	_fly = Vector3.ZERO
 	visible = true
 
 
 func _build(spikes: int) -> void:
 	for c in get_children():
 		c.free()
+	_rb = null
+	_push = AnimatableBody3D.new()
+	_push.top_level = true
+	_push.collision_layer = PUSH_LAYER
+	_push.collision_mask = 0
+	var ps := CollisionShape3D.new()
+	var pc := CylinderShape3D.new()
+	pc.radius = Data.TOP_R * size * 0.85
+	pc.height = 0.5 * Data.TOP_SCALE * size
+	ps.shape = pc
+	_push.add_child(ps)
+	add_child(_push)
 	_tilt = Node3D.new()
 	_tilt.scale = Vector3.ONE * Data.TOP_SCALE * size
 	add_child(_tilt)
@@ -200,8 +217,7 @@ func step(dt: float) -> void:
 	p += v * dt
 	spin -= (drain + v.length() * Data.SPEED_DRAIN) * dt
 	if spin <= 0.0:
-		spin = 0.0
-		state = "toppled"
+		topple()
 
 
 ## How long its aimed gear (or DASH) takes to charge.
@@ -221,31 +237,79 @@ func ready(id: String) -> bool:
 	return charge.has(id) and charge[id] <= 0.0 and spinning()
 
 
-## How it looks this frame.
+## How it looks this frame (stopped or out: physics moves it).
 func show_frame(dt: float) -> void:
-	if state == "out":
-		_fly.y -= Data.GRAVITY * dt
-		position += _fly * dt
-		_tilt.rotation.x += dt * 4.0
-		_body.rotation.y += dt * 8.0
+	if _rb != null:
+		if _rb.global_position.y < -12.0:
+			_rb.freeze = true
 		return
 	var sf := spin / max_spin
 	position = Vector3(p.x, Data.bowl_height(p.length()), p.y)
+	if _push and is_inside_tree():
+		_push.global_position = global_position + Vector3(0, 0.3 * Data.TOP_SCALE * size, 0)
 	_angle += minf(spin * 0.45, 22.0) * dt
 	_body.rotation.y = _angle
 	_wobble += dt * (4.0 + sf * 6.0)
-	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.45
-	if state == "toppled":
-		lean = minf(_tilt.rotation.length() + dt * 2.0, 1.25)
-		_tilt.rotation = Vector3(lean, 0, 0)
-		return
+	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.3
 	if state == "idle":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
 
 
-## Knocked out over the rim: flies off outward and falls.
+## Out of spin: it falls over (physics from here).
+func topple() -> void:
+	if state != "spinning":
+		return
+	spin = 0.0
+	state = "toppled"
+	var lean_dir := Vector3(_tilt.rotation.z, 0, -_tilt.rotation.x)  # the way it leans
+	if lean_dir.length() < 0.01:
+		lean_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	var axis := Vector3.UP.cross(lean_dir.normalized())
+	_become_body(Vector3(v.x, 0, v.y), axis * 3.0 + Vector3.UP * 4.0)
+
+
+## Knocked out over the rim: thrown up and outward (physics from here).
 func fly_out() -> void:
 	state = "out"
 	var out := Vector3(v.x, 0, v.y)
-	_fly = out.normalized() * maxf(4.0, out.length()) + Vector3(0, 4.0, 0)
+	var axis := Vector3.UP.cross(out.normalized())
+	_become_body(out.normalized() * clampf(out.length() * 0.8, 2.6, 4.0) + Vector3(0, 4.5, 0),
+		axis * randf_range(2.0, 5.0) + Vector3.UP * minf(spin * 0.45, 20.0))
+
+
+## From here on physics moves it: a body the shape of a top (a squat
+## cylinder on a little tip), at its lean, moving and turning as it was.
+func _become_body(vel: Vector3, turn: Vector3) -> void:
+	if _rb != null or not is_inside_tree():
+		return
+	if _push:
+		_push.queue_free()
+		_push = null
+	var u := Data.TOP_SCALE * size
+	_rb = RigidBody3D.new()
+	_rb.top_level = true
+	_rb.collision_layer = FALLEN_LAYER
+	_rb.collision_mask = WORLD_LAYER | FALLEN_LAYER | PUSH_LAYER
+	_rb.mass = mass
+	_rb.continuous_cd = true
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.6
+	pm.bounce = 0.3
+	_rb.physics_material_override = pm
+	for part in [[0.5 * u, 0.3 * u, 0.42 * u], [0.13 * u, 0.24 * u, 0.12 * u]]:
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = part[0]
+		cyl.height = part[1]
+		cs.shape = cyl
+		cs.position = Vector3(0, part[2], 0)
+		_rb.add_child(cs)
+	add_child(_rb)
+	_rb.global_transform = Transform3D(Basis.from_euler(_tilt.rotation), global_position + Vector3(0, 0.12, 0))
+	var sc := _tilt.scale
+	remove_child(_tilt)
+	_rb.add_child(_tilt)
+	_tilt.transform = Transform3D(Basis.from_scale(sc), Vector3.ZERO)
+	_rb.linear_velocity = vel
+	_rb.angular_velocity = turn

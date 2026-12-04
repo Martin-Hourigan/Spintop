@@ -47,6 +47,7 @@ func build() -> void:
 	table.position = Vector3(0, -0.9, 0)
 	table.material_override = PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
 	add_child(table)
+	_solid(table, BoxShape3D.new(), tm.size)
 	# the bowl: rings of the surface out to the rim
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -73,6 +74,14 @@ func build() -> void:
 	bowl_mat.vertex_color_use_as_albedo = true
 	bowl.material_override = bowl_mat
 	add_child(bowl)
+	var faces := bowl.mesh.get_faces()  # its triangles face down: turned over to be solid from above
+	for k in range(0, faces.size(), 3):
+		var tmp := faces[k + 1]
+		faces[k + 1] = faces[k + 2]
+		faces[k + 2] = tmp
+	var bowl_shape := ConcavePolygonShape3D.new()
+	bowl_shape.set_faces(faces)
+	_solid(bowl, bowl_shape)
 	# its outside, down to the table
 	var side := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
@@ -86,6 +95,7 @@ func build() -> void:
 	side_mat.albedo_color = Color(0.22, 0.24, 0.3)
 	side.material_override = side_mat
 	add_child(side)
+	_solid(side, sm.create_trimesh_shape())
 	# the rim
 	var rim := MeshInstance3D.new()
 	var rm := TorusMesh.new()
@@ -97,6 +107,7 @@ func build() -> void:
 	rim_mat.albedo_color = Color(0.85, 0.3, 0.25)
 	rim.material_override = rim_mat
 	add_child(rim)
+	_solid(rim, rm.create_trimesh_shape())
 	_spark_mat = StandardMaterial3D.new()
 	_spark_mat.albedo_color = Color(1.0, 0.85, 0.4)
 	_spark_mat.emission_enabled = true
@@ -151,6 +162,22 @@ func _place_camera() -> void:
 
 func _pt(r: float, a: float) -> Vector3:
 	return Vector3(cos(a) * r, Data.bowl_height(r), sin(a) * r)
+
+
+## Something solid for the fallen tops (a static body of its shape on it).
+func _solid(on: MeshInstance3D, shape: Shape3D, box := Vector3.ZERO) -> void:
+	if shape is BoxShape3D:
+		shape.size = box
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.6
+	sb.physics_material_override = pm
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	sb.add_child(cs)
+	on.add_child(sb)
 
 
 ## The bowl's surface: pale speckled plastic with a darker ring every metre.

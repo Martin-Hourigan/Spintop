@@ -453,7 +453,7 @@ func _collide(a, b) -> void:
 func _hurt(t, amount: float) -> void:
 	t.spin = maxf(0.0, t.spin - amount * (1.0 - t.guard))
 	if t.spin <= 0.0 and t.spinning():
-		t.state = "toppled"
+		t.topple()
 
 
 func _at3(p: Vector2) -> Vector3:

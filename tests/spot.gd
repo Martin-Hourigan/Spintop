@@ -146,6 +146,28 @@ func _run() -> void:
 	g.you.p = okko.p + okko.warn.dir * 2.0
 	g._gear(Data.GEAR.laser.warn)
 	check(g.you.spin < ys2 - 8.0 and okko.warn.is_empty(), "  then it fires along the line", "%.1f > %.1f" % [ys2, g.you.spin])
+	# stopped / knocked out: real bodies that land on the bowl / the table, not through them
+	g.gear = {"rifle": 1}
+	g.stage = 1
+	g._prefight()
+	_launch()
+	var a = g.foes[0]
+	var b = g.foes[1]
+	a.p = Vector2(2.0, 1.0)
+	a.show_frame(0.0)
+	a.topple()
+	b.p = Vector2(Data.ARENA_R - b.radius() + 0.01, 0)
+	b.v = Vector2(Data.OUT_SPEED + 2.0, 0)
+	b.show_frame(0.0)
+	g._rim(b)
+	check(a._rb != null and b._rb != null and b.state == "out", "a top stopped / knocked out: a physics body now")
+	for k in 180:
+		await physics_frame
+	var ap: Vector3 = a._rb.global_position
+	var bp: Vector3 = b._rb.global_position
+	var floor_a := Data.bowl_height(Vector2(ap.x, ap.z).length())
+	check(ap.y > floor_a - 0.15 and ap.y < floor_a + 0.8, "  the stopped one lies on the bowl (not through it)", "y %.2f, bowl %.2f" % [ap.y, floor_a])
+	check(Vector2(bp.x, bp.z).length() > Data.ARENA_R and bp.y > -0.7 and bp.y < 0.6, "  the knocked-out one landed on the table, outside the bowl", "%s" % bp)
 	# mines
 	g.gear = {"mines": 1}
 	g._prefight()
