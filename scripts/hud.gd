@@ -14,6 +14,7 @@ const NEW := Color(0.45, 0.8, 0.35)  # what an upgrade adds
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # smooth text
 
 
 func _input(e: InputEvent) -> void:
@@ -149,16 +150,37 @@ func _tap(p: Vector2) -> void:
 
 # ── Drawing helpers ──────────────────────────────────────────────────────────
 
+## Text: a plain bold font (the phone's own, else a common one). Sizes 1-3 are
+## small (most text), titles, big headings; `at` is the top-left.
+const SIZES := {1: 8, 2: 14, 3: 22}
+static var _font: Font
+
+
+static func font() -> Font:
+	if _font == null:
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(["Roboto", "Segoe UI", "Arial", "Helvetica", "sans-serif"])
+		sf.font_weight = 700
+		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		_font = sf
+	return _font
+
+
+func _w(s: String, scale := 1) -> float:
+	return font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZES[scale]).x
+
+
 func _text(at: Vector2, s: String, col: Color, scale := 1) -> void:
-	Pal.text(self, at.round(), s, col, scale)
+	var size: int = SIZES[scale]
+	draw_string(font(), Vector2(at.x, at.y + roundf(size * 0.74)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
 func _mid(y: float, s: String, col: Color, scale := 1) -> void:
-	_text(Vector2(_size().x * 0.5 - Pal.width(s, scale) * 0.5, y), s, col, scale)
+	_text(Vector2(_size().x * 0.5 - _w(s, scale) * 0.5, y), s, col, scale)
 
 
 func _center(r: Rect2, y: float, s: String, col: Color, scale := 1) -> void:
-	_text(Vector2(r.get_center().x - Pal.width(s, scale) * 0.5, y), s, col, scale)
+	_text(Vector2(r.get_center().x - _w(s, scale) * 0.5, y), s, col, scale)
 
 
 func _paper(r: Rect2, tint := Pal.PAPER) -> void:
@@ -183,7 +205,7 @@ func _wrap(s: String, w: float) -> Array:
 	var line := ""
 	for word in s.split(" "):
 		var t := word if line == "" else line + " " + word
-		if Pal.width(t) > w and line != "":
+		if _w(t) > w and line != "":
 			out.append(line)
 			line = word
 		else:
@@ -295,7 +317,7 @@ func _draw_strip() -> void:
 		_heart(Vector2(4 + k * 9, 3), game.hearts > k)
 	_coin(Vector2(36, 3), game.gold)
 	var where: String = ("BOSS" if game.node().kind == "boss" else ("SHOP" if game.node().kind == "shop" else "FIGHT")) + " %d/%d" % [game.stage + 1, Data.RUN.size()]
-	_text(Vector2(s.x - 4 - Pal.width(where), 4), where, Pal.PAPER)
+	_text(Vector2(s.x - 4 - _w(where), 4), where, Pal.PAPER)
 
 
 ## A spin bar over every top still going.
@@ -359,7 +381,7 @@ func _draw_top_panel() -> void:
 		_pips(Vector2(pr.position.x + 50, y), lvl)
 		var num: Array = Data.stat_number(st, lvl)
 		var txt: String = num[0] + " " + num[1]
-		_text(Vector2(pr.end.x - 6 - Pal.width(txt), y), txt, Pal.PENCIL)
+		_text(Vector2(pr.end.x - 6 - _w(txt), y), txt, Pal.PENCIL)
 		y += 10
 	_text(Vector2(pr.position.x + 6, pr.position.y + 44), "GEAR", Pal.PENCIL)
 	var ids: Array = game.gear.keys()
@@ -466,19 +488,19 @@ func _draw_shop() -> void:
 		var need := ""
 		if not sold and o.kind == "gear" and not game.gear.has(o.id) and game.free_slots() <= 0:
 			need = "NO SLOT"
-		var room: float = r.size.x - 10 - (Pal.width(need) + 6 if need != "" else 0)
+		var room: float = r.size.x - 10 - (_w(need) + 6 if need != "" else 0)
 		var detail := ""
 		for b in bits:  # whole words only, as many as fit
 			var t: String = b if detail == "" else detail + "  " + b
-			if Pal.width(t) > room:
+			if _w(t) > room:
 				break
 			detail = t
 		_text(r.position + Vector2(5, 16), detail, Pal.PENCIL)
 		if sold:
-			_text(Vector2(r.end.x - 5 - Pal.width("SOLD"), r.position.y + 10), "SOLD", Pal.PENCIL)
+			_text(Vector2(r.end.x - 5 - _w("SOLD"), r.position.y + 10), "SOLD", Pal.PENCIL)
 		else:
 			if need != "":
-				_text(Vector2(r.end.x - 5 - Pal.width(need), r.position.y + 16), need, Pal.RED)
+				_text(Vector2(r.end.x - 5 - _w(need), r.position.y + 16), need, Pal.RED)
 			_coin(Vector2(r.end.x - 26, r.position.y + 5), o.price)
 	_draw_top_panel_small()
 	var lb := leave_button()
@@ -492,8 +514,8 @@ func _draw_top_panel_small() -> void:
 	var x := 8.0
 	for st in Data.STATS:
 		_text(Vector2(x, y), Data.STAT_NAMES[st], Pal.PAPER_DARK)
-		_text(Vector2(x + Pal.width(Data.STAT_NAMES[st]) + 3, y), str(game.stats[st]), Pal.PAPER)
-		x += Pal.width(Data.STAT_NAMES[st]) + 16
+		_text(Vector2(x + _w(Data.STAT_NAMES[st]) + 3, y), str(game.stats[st]), Pal.PAPER)
+		x += _w(Data.STAT_NAMES[st]) + 16
 	var bits := []
 	for id in game.gear:
 		bits.append("%s %d" % [Data.GEAR[id].name, game.gear[id]])
