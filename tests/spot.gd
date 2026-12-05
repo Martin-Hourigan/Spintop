@@ -55,9 +55,38 @@ func _run() -> void:
 	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
 	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
 	check(g.mode == "prefight", "  CONTINUE: back to it")
-	# PAINT: colours, pattern, icon
-	g.hud._tap(g.hud.paint_button().get_center())
-	check(g.mode == "paint", "PAINT: the paint screen")
+	# the WORKSHOP: SHAPE
+	g.hud._tap(g.hud.workshop_button().get_center())
+	check(g.mode == "workshop" and g.tab == "shape", "WORKSHOP: the shape sliders")
+	var sr: Dictionary = g.hud.slider_rects()
+	var m0: float = g.you.mass
+	g.hud._slider = "thick"
+	g.hud._slide(sr.thick.end)
+	g.hud._slider = ""
+	check(g.shape.thick > 0.5 and g.you.mass > m0, "  THICKNESS slid up: heavier")
+	check(Data.material(g.shape) <= g.material_cap() + 0.01, "  ...only as far as your material allows", "%.1f / %.1f" % [Data.material(g.shape), g.material_cap()])
+	g.set_shape("size", 1.3)
+	check(Data.material(g.shape) <= g.material_cap() + 0.01, "  SIZE all the way: stopped at the cap", "size %.2f" % g.shape.size)
+	g.shape = Data.SHAPE_START.duplicate()
+	var shape_of := func(changes: Dictionary) -> Dictionary:
+		var sh: Dictionary = Data.SHAPE_START.duplicate()
+		sh.merge(changes, true)
+		return Data.shape_stats(sh, g.stats)
+	var base: Dictionary = shape_of.call({})
+	check(shape_of.call({"style": 2.0}).atk > base.atk and shape_of.call({"style": 0.0}).guard > base.guard, "  FANG hits harder, ROUND loses less to hits")
+	check(shape_of.call({"rim": 1.0}).drain < base.drain and shape_of.call({"rim": 0.0}).steady < base.steady, "  weight at the RIM: spin lasts; at the CENTRE: steadier")
+	var big: Dictionary = shape_of.call({"size": 1.2, "thick": 1.0})
+	check(big.mass > base.mass and big.spin < base.spin, "  bigger and thicker: heavier, spins up slower")
+	check(shape_of.call({"blades": 8, "length": 1.0}).atk > base.atk and shape_of.call({"blades": 8, "length": 1.0}).drain > base.drain, "  more, longer blades: harder hits, more drag")
+	g.stats.material = 1
+	g.shape = {"size": 1.3, "blades": 8, "length": 1.0, "style": 1.0, "thick": 1.0, "rim": 0.5}
+	g._fit_shape()
+	check(Data.material(g.shape) <= g.material_cap(), "  a shape too big for your material: cut down to fit")
+	g.shape = Data.SHAPE_START.duplicate()
+	g._show_you()
+	# ...PAINT: colours, pattern, icon
+	g.hud._tap(g.hud.tab_rects().paint.get_center())
+	check(g.tab == "paint", "  the PAINT tab")
 	g.hud._tap(g.hud.swatches(0)[3].get_center())
 	check(g.paint.color == 3 and g.you.color == Data.PAINTS[3], "  a colour tapped: your top that colour")
 	g.hud._tap(g.hud.swatches(1)[5].get_center())
@@ -87,9 +116,9 @@ func _run() -> void:
 			break
 	check(landed and g.you.hover == 0.0 and g.mode == "clash", "  ...land and spin off (nobody won or lost while they fell)")
 	# the stats do what they say
-	var lo := Data.player_look({"tip": 1, "weight": 1, "launch": 1})
-	var hi := Data.player_look({"tip": 5, "weight": 5, "launch": 5})
-	check(hi.drain < lo.drain and hi.mass > lo.mass and hi.spin > lo.spin, "TIP loses less spin, WEIGHT is heavier, LAUNCH spins more")
+	var lo := Data.player_look({"tip": 1, "material": 1, "launch": 1})
+	var hi := Data.player_look({"tip": 5, "material": 5, "launch": 5})
+	check(hi.drain < lo.drain and hi.spin > lo.spin and Data.material_cap(5) > Data.material_cap(1), "TIP loses less spin, LAUNCH spins more, MATERIAL: a bigger cap")
 	# pause
 	g.hud._tap(g.hud.pause_button().get_center())
 	var t0: float = g.fight_time
@@ -362,7 +391,7 @@ func _run() -> void:
 	for stage in [0, 4, 9, 11]:
 		g.play()
 		g.stage = stage
-		g.stats = {"tip": 4, "weight": 4, "launch": 4}
+		g.stats = {"tip": 4, "material": 4, "launch": 4}
 		g.gear = {"missiles": 2, "laser": 1, "rifle": 1}
 		g.slots = 3
 		g._prefight()

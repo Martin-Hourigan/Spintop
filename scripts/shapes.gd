@@ -7,36 +7,46 @@ extends RefCounted
 const STYLES := ["hook", "fang", "round"]
 
 
-## How far out a blade's edge is, t from 0 to 1 across one blade.
-static func blade_r(style: String, t: float) -> float:
-	match style:
-		"fang":  # pointed, concave sides
-			return 0.40 + 0.25 * pow(1.0 - absf(2.0 * t - 1.0), 1.8)
-		"round":  # round lobes
-			return 0.42 + 0.15 * pow(sin(PI * t), 0.7)
-	# hook: swept back, a sharp drop at its front edge
-	if t < 0.8:
-		return 0.40 + 0.24 * pow(t / 0.8, 1.6)
-	return 0.64 - 0.24 * (t - 0.8) / 0.2
+## A blade style as a number: 0 round .. 1 hook .. 2 fang (in between: a blend).
+static func style_value(style) -> float:
+	if typeof(style) == TYPE_STRING:
+		return {"round": 0.0, "hook": 1.0, "fang": 2.0}.get(style, 1.0)
+	return float(style)
+
+
+## How far out a blade's edge is, t from 0 to 1 across one blade: the core,
+## then the blade's own shape, out as far as its LENGTH (0-1) takes it.
+static func blade_r(style, t: float, length := 0.5) -> float:
+	var s := style_value(style)
+	var round_p := pow(sin(PI * t), 0.7)  # round lobes
+	var hook_p := pow(t / 0.8, 1.6) if t < 0.8 else 1.0 - (t - 0.8) / 0.2  # swept back, a sharp front
+	var fang_p := pow(1.0 - absf(2.0 * t - 1.0), 1.8)  # pointed, concave sides
+	var p := lerpf(round_p, hook_p, clampf(s, 0.0, 1.0)) if s <= 1.0 else lerpf(hook_p, fang_p, clampf(s - 1.0, 0.0, 1.0))
+	return 0.40 + (0.1 + 0.3 * length) * p
+
+
+## How far out the blades reach at their longest.
+static func outer_r(length := 0.5) -> float:
+	return 0.40 + 0.1 + 0.3 * length
 
 
 ## The bladed ring: `blades` blades in `style`, each its colour from `cols`
 ## (in turn), the hub `hub`. Centred on 0: hub top at +0.08, blade edges at
 ## +0.01, underside at -0.07.
-static func ring(style: String, blades: int, cols: Array, hub: Color) -> ArrayMesh:
+static func ring(style, blades: int, cols: Array, hub: Color, length := 0.5, thick := 0.5) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var per := 16
 	var n := blades * per
 	var hub_r := 0.33
-	var y_hub := 0.08
+	var y_hub := 0.05 + 0.06 * thick
 	var y_edge := 0.01
-	var y_bot := -0.07
+	var y_bot := -(0.04 + 0.06 * thick)
 	var pts := []
 	var col := []
 	for i in n:
 		var a := TAU * i / n
-		pts.append(Vector2(cos(a), sin(a)) * blade_r(style, float(i % per) / per))
+		pts.append(Vector2(cos(a), sin(a)) * blade_r(style, float(i % per) / per, length))
 		col.append(cols[(i / per) % cols.size()])
 	for i in n:
 		var j := (i + 1) % n

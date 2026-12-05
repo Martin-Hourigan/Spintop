@@ -66,6 +66,29 @@ with a fixed, nearly isometric camera.
   land with sparks and a ring of dust (a shake for yours), then race off at
   their launch speed. The fight's clock and win/lose start once all are down.
 
+## Martin, 2026-12-05 (shape)
+- Sliders for shape and size, which change weight, damage and spin; more
+  material costs something or is capped. Agreed: a material CAP (reshaping
+  is free within it), shape replaces the WEIGHT stat, a WORKSHOP with SHAPE
+  and PAINT tabs, enemies keep fixed builds for now.
+
+## Built (after v0.10, not released) - MY CALLS
+- WORKSHOP (by FIGHT): SHAPE tab sliders - SIZE 80-130%, BLADES 2-8, LENGTH,
+  SHAPE round..hook..fang (blends between), THICKNESS, WEIGHT AT
+  centre..rim. A MATERIAL bar (used / cap); a slider stops where the cap
+  does. Bars for ATTACK, DEFENCE, WEIGHT, SPIN TIME, against how they were
+  when you came in (green more, red less).
+- Material = 10 x size^2 x (0.7 + 0.6 thick) x (0.75 + blades x length / 8):
+  the starting shape is 10; cap 12 at MATERIAL 1, +3 a level (the stat that
+  replaced WEIGHT; rewards and the shop raise it).
+- Mass 0.55 + 0.045 x material. Attack from blades, length, shape (fang
+  x1.25, round x0.8). Round blocks 25% of spin lost to hits (hook 10%).
+  Drag (spin lost) up with blades x length and size; weight at the rim
+  -15%, at the centre +15% (but centre is thrown 15% less by hits, rim 15%
+  more). Reach from length. Launch spin / sqrt(mass): heavy spins up slower.
+- The shape's kept between runs (with the paint); a new run cuts it down to
+  fit your material if it's over.
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

@@ -19,8 +19,11 @@ var arena
 var hud
 var you  # your top
 var foes: Array = []  # theirs this fight
-var mode := "menu"  # menu, prefight, paint, aim, power, clash, fight_end, reward, shop, run_over, champion
+var mode := "menu"  # menu, prefight, workshop, aim, power, clash, fight_end, reward, shop, run_over, champion
 var paint := {}  # your top's colours, pattern, icon (kept between runs)
+var shape := {}  # its shape: the workshop's sliders (kept between runs, fitted to your material)
+var shape_before := {}  # ...as it was when the workshop opened (its stats shown against it)
+var tab := "shape"  # the workshop's tab: shape or paint
 const SAVE := "user://spintop.cfg"
 var paused := false
 var run_going := false
@@ -128,6 +131,7 @@ func new_run() -> void:
 	gear = Data.START_GEAR.duplicate()
 	dash_lv = 1
 	slots = Data.SLOTS[0]
+	_fit_shape()
 	hearts = Data.HEARTS
 	gold = 0
 	stage = 0
@@ -167,7 +171,7 @@ func to_menu() -> void:
 
 func _demo_launch() -> void:
 	_clear_fight()
-	you.setup(Data.player_look({"tip": 4, "weight": 3, "launch": 4}, paint), {"rifle": 1, "missiles": 1}, 0)
+	you.setup(Data.player_look({"tip": 4, "material": 3, "launch": 4}, paint), {"rifle": 1, "missiles": 1}, 0)
 	var f = _make_foe(["okko", "vex", "bomber", "gunner"].pick_random())
 	var a := randf() * TAU
 	_launch_top(you, a, 0.8, false)
@@ -178,7 +182,7 @@ func _demo_launch() -> void:
 func _prefight() -> void:
 	mode = "prefight"
 	_clear_fight()
-	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.setup(Data.player_look(stats, paint, shape), gear, 0)
 	you.p = Vector2.ZERO
 	you.spin = 22.0  # turning slowly: on show
 	for id in node().foes:
@@ -236,7 +240,7 @@ func tops() -> Array:
 func fight() -> void:
 	if mode != "prefight":
 		return
-	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.setup(Data.player_look(stats, paint, shape), gear, 0)
 	you.dash_lv = dash_lv
 	you.charge.dash = you.charge_time("dash")  # it starts empty, charges up
 	mode = "aim"
@@ -392,8 +396,8 @@ func _process(dt: float) -> void:
 			if t.spinning():
 				pts.append(t.p)
 		arena.view_points(pts, dt)
-	elif mode == "paint":  # close on your top, up above the panel
-		arena.view_at(Vector2(0, 2.2), 8.0, dt)
+	elif mode == "workshop":  # close on your top, up above the panel
+		arena.view_at(Vector2(0, 3.1), 7.5, dt)
 	else:
 		arena.view_all(dt)
 	arena.camera.h_offset = sin(Time.get_ticks_msec() * 0.08) * _shake * 0.4
@@ -491,8 +495,8 @@ func _collide(a, b) -> void:
 	b.v += n * j / b.mass
 	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass
 	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass
-	a.v -= n * kick_a
-	b.v += n * kick_b
+	a.v -= n * kick_a * a.steady
+	b.v += n * kick_b * b.steady
 	var hard := closing + (kick_a + kick_b) * 0.5
 	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass))
 	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass))
@@ -1031,25 +1035,61 @@ func _end(p_won: bool, why: String) -> void:
 		hearts -= 1
 
 
-# ── Paint ────────────────────────────────────────────────────────────────────
+# ── The workshop: shape and paint ───────────────────────────────────────────
 
-## PAINT from before a fight: your top close up, colours, pattern, icon.
-func open_paint() -> void:
+## WORKSHOP from before a fight: your top close up; SHAPE (sliders, within
+## your material) and PAINT (colours, pattern, icon) tabs.
+func open_workshop() -> void:
 	if mode == "prefight":
-		mode = "paint"
+		mode = "workshop"
+		tab = "shape"
+		shape_before = shape.duplicate()
 
 
-func close_paint() -> void:
-	if mode == "paint":
+func close_workshop() -> void:
+	if mode == "workshop":
 		_prefight()
+
+
+func material_cap() -> float:
+	return Data.material_cap(stats.material)
+
+
+## A shape slider moved: as far toward `value` as your material allows.
+func set_shape(key: String, value: float) -> void:
+	var lo: float = Data.SHAPE_RANGE[key][0]
+	var hi: float = Data.SHAPE_RANGE[key][1]
+	value = clampf(value, lo, hi)
+	if key == "blades":
+		value = roundf(value)
+	var was: float = shape[key]
+	shape[key] = value
+	if Data.material(shape) > material_cap() + 0.001 and value > was:
+		# too much: the most it can be (halving in on it)
+		var ok := was
+		var bad := value
+		for k in 20:
+			var mid := (ok + bad) * 0.5
+			shape[key] = roundf(mid) if key == "blades" else mid
+			if Data.material(shape) <= material_cap():
+				ok = shape[key]
+			else:
+				bad = mid
+		shape[key] = ok
+	_save()
+	_show_you()
 
 
 ## Change part of the paint (color / color2: a PAINTS index, pattern, icon).
 func set_paint(key: String, value) -> void:
 	paint[key] = value
-	_save_paint()
+	_save()
+	_show_you()
+
+
+func _show_you() -> void:
 	var keep_p: Vector2 = you.p
-	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.setup(Data.player_look(stats, paint, shape), gear, 0)
 	you.p = keep_p
 	you.spin = 22.0  # turning slowly: on show
 
@@ -1060,13 +1100,28 @@ func cycle_pattern(step: int) -> void:
 	set_paint("pattern", Data.PATTERNS[wrapi(at + step, 0, Data.PATTERNS.size())])
 
 
+## A shape that's more than your material cap made smaller till it fits
+## (blades shorter, thinner, fewer, smaller).
+func _fit_shape() -> void:
+	var steps := [["length", -0.05], ["thick", -0.05], ["blades", -1.0], ["size", -0.02]]
+	var k := 0
+	while Data.material(shape) > material_cap() and k < 400:
+		var st: Array = steps[k % steps.size()]
+		shape[st[0]] = maxf(Data.SHAPE_RANGE[st[0]][0], shape[st[0]] + st[1])
+		k += 1
+
+
 func _load_paint() -> void:
 	paint = Data.START_PAINT.duplicate()
+	shape = Data.SHAPE_START.duplicate()
 	var cf := ConfigFile.new()
 	if DisplayServer.get_name() == "headless" or cf.load(SAVE) != OK:
 		return
 	for key in paint:
 		paint[key] = cf.get_value("paint", key, paint[key])
+	for key in shape:
+		shape[key] = clampf(float(cf.get_value("shape", key, shape[key])), Data.SHAPE_RANGE[key][0], Data.SHAPE_RANGE[key][1])
+	shape.blades = roundf(shape.blades)
 	paint.color = clampi(int(paint.color), 0, Data.PAINTS.size() - 1)
 	paint.color2 = clampi(int(paint.color2), 0, Data.PAINTS.size() - 1)
 	if not paint.pattern in Data.PATTERNS:
@@ -1075,12 +1130,14 @@ func _load_paint() -> void:
 		paint.icon = ""
 
 
-func _save_paint() -> void:
+func _save() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var cf := ConfigFile.new()
 	for key in paint:
 		cf.set_value("paint", key, paint[key])
+	for key in shape:
+		cf.set_value("shape", key, shape[key])
 	cf.save(SAVE)
 
 
@@ -1173,7 +1230,7 @@ func _open_shop() -> void:
 ## Your top turning in the middle of the bowl, nobody else.
 func _prefight_look() -> void:
 	_clear_fight()
-	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.setup(Data.player_look(stats, paint, shape), gear, 0)
 	you.p = Vector2.ZERO
 	you.spin = 22.0  # turning slowly: on show
 
@@ -1208,7 +1265,7 @@ func buy(i: int) -> void:
 		o.sold = true
 	elif o.kind == "heart" and hearts >= Data.HEARTS:
 		o.sold = true
-	you.setup(Data.player_look(stats, paint), gear, 0)
+	you.setup(Data.player_look(stats, paint, shape), gear, 0)
 	you.spin = 22.0  # turning slowly: on show
 
 

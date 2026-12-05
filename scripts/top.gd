@@ -24,7 +24,9 @@ var size := 1.0
 var color := Color.WHITE
 var atk := 1.0  # blades: hits harder
 var reach := 0.0  # blades: reaches further
-var guard := 0.0  # guard: this much less spin lost to hits
+var guard := 0.0  # guard (and a round shape): this much less spin lost to hits
+var ring_reach := 1.0  # its blades' length: how far out it reaches (x its size)
+var steady := 1.0  # how much it's thrown by hits (weight at the centre: less)
 var charge := {}  # aimed gear and DASH -> seconds till ready (0: ready)
 var mine_wait := 1.5
 var dash_lv := 1  # yours: DASH's level
@@ -51,7 +53,7 @@ const PUSH_LAYER := 4
 
 
 func radius() -> float:
-	return Data.TOP_R * size + reach
+	return Data.TOP_R * size * ring_reach + reach
 
 
 func lv(id: String) -> int:
@@ -73,9 +75,11 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	size = look.scale
 	color = look.color
 	gear = p_gear.duplicate()
-	atk = Data.gear_val("blades", "atk", lv("blades")) if lv("blades") > 0 else 1.0
+	atk = look.get("atk", 1.0) * (Data.gear_val("blades", "atk", lv("blades")) if lv("blades") > 0 else 1.0)
 	reach = Data.gear_val("blades", "reach", lv("blades")) if lv("blades") > 0 else 0.0
-	guard = Data.gear_val("guard", "cut", lv("guard")) if lv("guard") > 0 else 0.0
+	guard = minf(0.75, look.get("guard", 0.0) + (Data.gear_val("guard", "cut", lv("guard")) if lv("guard") > 0 else 0.0))
+	ring_reach = look.get("reach", 1.0)
+	steady = look.get("steady", 1.0)
 	charge = {}
 	for id in Data.AIMED:
 		if lv(id) > 0:
@@ -143,13 +147,14 @@ func _build(look: Dictionary) -> void:
 	_add(ball, Vector3(0, 0.035, 0), steel, true)
 	# the weight: a metal disc with a rounded edge
 	var disc := CylinderMesh.new()
-	disc.top_radius = 0.4
-	disc.bottom_radius = 0.34
+	var rim: float = look.get("rim", 0.5)  # weight out at the rim: a wider, thinner disc
+	disc.top_radius = 0.3 + 0.18 * rim
+	disc.bottom_radius = 0.25 + 0.16 * rim
 	disc.height = 0.08
 	_add(disc, Vector3(0, 0.29, 0), Color(0.6, 0.62, 0.67), true)
 	var lip := TorusMesh.new()
-	lip.inner_radius = 0.35
-	lip.outer_radius = 0.43
+	lip.inner_radius = 0.25 + 0.18 * rim
+	lip.outer_radius = 0.33 + 0.2 * rim
 	lip.rings = 32
 	_add(lip, Vector3(0, 0.3, 0), Color(0.68, 0.7, 0.75), true)
 	# the ring: one bladed piece
@@ -167,7 +172,8 @@ func _build(look: Dictionary) -> void:
 				bc = color if k % 2 == 0 else color2
 		cols.append(bc)
 	var rm := MeshInstance3D.new()
-	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, color)
+	var length: float = look.get("length", 0.5)
+	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, color, length, look.get("thick", 0.5))
 	var ringmat := StandardMaterial3D.new()
 	ringmat.vertex_color_use_as_albedo = true
 	ringmat.roughness = 0.4
@@ -196,8 +202,8 @@ func _build(look: Dictionary) -> void:
 		_add(skirt, Vector3(0, ring_y - 0.06, 0), color2)
 	_blur = MeshInstance3D.new()
 	var bl := CylinderMesh.new()
-	bl.top_radius = 0.64
-	bl.bottom_radius = 0.64
+	bl.top_radius = Shapes.outer_r(length) + 0.02
+	bl.bottom_radius = Shapes.outer_r(length) + 0.02
 	bl.height = 0.12
 	_blur.mesh = bl
 	var blm := StandardMaterial3D.new()

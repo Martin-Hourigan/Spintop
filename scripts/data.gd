@@ -48,9 +48,9 @@ const SLOW := 0.15
 const FOE_CHARGE := 1.35  # their aimed gear charges this much slower than yours
 
 const STAT_MAX := 8
-const STATS := ["tip", "weight", "launch"]
-const STAT_NAMES := {"tip": "TIP", "weight": "WEIGHT", "launch": "LAUNCH"}
-const START_STATS := {"tip": 1, "weight": 1, "launch": 1}
+const STATS := ["tip", "material", "launch"]
+const STAT_NAMES := {"tip": "TIP", "material": "MATERIAL", "launch": "LAUNCH"}
+const START_STATS := {"tip": 1, "material": 1, "launch": 1}
 const PLAYER_COLOR := Color(0.95, 0.55, 0.2)
 
 
@@ -58,8 +58,9 @@ static func tip_drain(level: int) -> float:
 	return 2.1 * pow(0.86, level - 1)
 
 
-static func weight_mass(level: int) -> float:
-	return 0.85 + 0.15 * (level - 1)
+## MATERIAL: how much your top's shape can use.
+static func material_cap(level: int) -> float:
+	return 12.0 + 3.0 * (level - 1)
 
 
 static func launch_spin(level: int) -> float:
@@ -71,17 +72,62 @@ static func stat_number(stat: String, level: int) -> Array:
 	match stat:
 		"tip":
 			return ["LOSES", "%.1f/S" % tip_drain(level)]
-		"weight":
-			return ["MASS", "%.2f" % weight_mass(level)]
+		"material":
+			return ["CAP", "%d" % int(material_cap(level))]
 	return ["SPIN", "%d" % int(launch_spin(level))]
 
 
-static func player_look(stats: Dictionary, paint := {}) -> Dictionary:
+static func player_look(stats: Dictionary, paint := {}, shape := {}) -> Dictionary:
 	var pt: Dictionary = START_PAINT.duplicate()
 	pt.merge(paint, true)
-	return {"mass": weight_mass(stats.weight), "drain": tip_drain(stats.tip), "spin": launch_spin(stats.launch),
-		"drive": 1.2, "scale": 1.0, "spikes": 4, "style": "hook", "color": PAINTS[pt.color], "color2": PAINTS[pt.color2],
-		"pattern": pt.pattern, "icon": pt.icon}
+	var sh: Dictionary = SHAPE_START.duplicate()
+	sh.merge(shape, true)
+	var ss := shape_stats(sh, stats)
+	return {"mass": ss.mass, "drain": ss.drain, "spin": ss.spin, "atk": ss.atk, "guard": ss.guard,
+		"steady": ss.steady, "reach": ss.reach, "drive": 1.2, "scale": sh.size, "spikes": int(sh.blades),
+		"style": sh.style, "length": sh.length, "thick": sh.thick, "rim": sh.rim,
+		"color": PAINTS[pt.color], "color2": PAINTS[pt.color2], "pattern": pt.pattern, "icon": pt.icon}
+
+
+## Your top's SHAPE (the WORKSHOP; kept between runs): sliders. What they
+## cost in material (no more than your MATERIAL cap) and what they make it:
+## SIZE - bigger: heavier, reaches further, a bigger target, more air drag.
+## BLADES, LENGTH - more / longer: harder hits, further reach, more drag.
+## SHAPE - round (loses less to hits) .. hook .. fang (hits harder).
+## THICKNESS - heavier. WEIGHT AT - the centre (steadier, harder to knock
+## about) .. the rim (spin lasts longer). Heavier tops spin up slower.
+const SHAPE_START := {"size": 1.0, "blades": 4, "length": 0.5, "style": 1.0, "thick": 0.5, "rim": 0.5}
+const SHAPE_ORDER := ["size", "blades", "length", "style", "thick", "rim"]
+const SHAPE_RANGE := {"size": [0.8, 1.3], "blades": [2, 8], "length": [0.0, 1.0], "style": [0.0, 2.0], "thick": [0.0, 1.0], "rim": [0.0, 1.0]}
+const SHAPE_NAMES := {"size": "SIZE", "blades": "BLADES", "length": "LENGTH", "style": "SHAPE", "thick": "THICKNESS", "rim": "WEIGHT AT"}
+
+
+## The material a shape uses.
+static func material(sh: Dictionary) -> float:
+	return 10.0 * sh.size * sh.size * (0.7 + 0.6 * sh.thick) * (0.75 + 0.25 * sh.blades * sh.length / 2.0)
+
+
+## A number for each blade shape, blended along the SHAPE slider (0 round, 1 hook, 2 fang).
+static func by_style(style: float, round_v: float, hook_v: float, fang_v: float) -> float:
+	if style <= 1.0:
+		return lerpf(round_v, hook_v, clampf(style, 0.0, 1.0))
+	return lerpf(hook_v, fang_v, clampf(style - 1.0, 0.0, 1.0))
+
+
+## What a shape makes your top (with your TIP and LAUNCH).
+static func shape_stats(sh: Dictionary, stats: Dictionary) -> Dictionary:
+	var mat := material(sh)
+	var mass := 0.55 + 0.045 * mat
+	return {
+		"material": mat,
+		"mass": mass,
+		"atk": (0.7 + 0.08 * sh.blades) * (0.8 + 0.4 * sh.length) * by_style(sh.style, 0.8, 1.0, 1.25),
+		"guard": by_style(sh.style, 0.25, 0.1, 0.0),
+		"drain": tip_drain(stats.tip) * (0.8 + 0.1 * sh.blades * sh.length + 0.3 * (sh.size - 1.0)) * (1.15 - 0.3 * sh.rim),
+		"steady": 0.85 + 0.3 * sh.rim,
+		"reach": (0.5 + 0.3 * sh.length) / 0.65,
+		"spin": launch_spin(stats.launch) / sqrt(mass),
+	}
 
 
 ## Your top's paint (the PAINT screen; kept between runs): two colours (from

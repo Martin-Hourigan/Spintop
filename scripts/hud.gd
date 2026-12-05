@@ -18,10 +18,27 @@ func _ready() -> void:
 
 
 var _holding := false  # a finger down aiming
+var _slider := ""  # a finger on a workshop slider: which
 
 
 ## Taps; and while aiming, a finger down / dragged shows the aim, up uses it.
 func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and e.pressed and game.mode == "workshop" and game.tab == "shape":
+		var sr := slider_rects()
+		for key in sr:
+			if sr[key].grow(5).has_point(e.position):
+				_slider = key
+				_slide(e.position)
+				get_viewport().set_input_as_handled()
+				return
+	if e is InputEventScreenDrag and _slider != "":
+		_slide(e.position)
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventScreenTouch and not e.pressed and _slider != "":
+		_slider = ""
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if _aim_point(e.position):
@@ -36,6 +53,15 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and _holding:
 		game.aim_to(game.bowl_point(e.position))
 		get_viewport().set_input_as_handled()
+
+
+## A finger on a slider at p: that shape set to there.
+func _slide(p: Vector2) -> void:
+	var r: Rect2 = slider_rects()[_slider]
+	var f := clampf((p.x - r.position.x) / r.size.x, 0.0, 1.0)
+	var lo: float = Data.SHAPE_RANGE[_slider][0]
+	var hi: float = Data.SHAPE_RANGE[_slider][1]
+	game.set_shape(_slider, lerpf(lo, hi, f))
 
 
 ## Whether a finger down here is aiming (not on a button).
@@ -106,14 +132,30 @@ func action_rects() -> Dictionary:
 
 
 ## Before a fight, by FIGHT: to the paint screen.
-func paint_button() -> Rect2:
+## Before a fight, by FIGHT: to the workshop.
+func workshop_button() -> Rect2:
 	var s := _size()
-	return Rect2(14, s.y - 28, 46, 16)
+	return Rect2(8, s.y - 28, 58, 16)
 
 
+## The workshop's panel (both tabs).
 func paint_panel() -> Rect2:
 	var s := _size()
-	return Rect2(6, s.y - 160, s.x - 12, 156)
+	return Rect2(6, s.y - 232, s.x - 12, 228)
+
+
+func tab_rects() -> Dictionary:
+	var pr := paint_panel()
+	return {"shape": Rect2(pr.position.x, pr.position.y - 17, 72, 17), "paint": Rect2(pr.position.x + 74, pr.position.y - 17, 72, 17)}
+
+
+## The SHAPE tab's slider tracks, by what they change.
+func slider_rects() -> Dictionary:
+	var pr := paint_panel()
+	var out := {}
+	for i in Data.SHAPE_ORDER.size():
+		out[Data.SHAPE_ORDER[i]] = Rect2(pr.position.x + 66, pr.position.y + 25 + i * 19, pr.size.x - 66 - 40, 8)
+	return out
 
 
 ## A row of colour swatches (0: the main colour, 1: the second).
@@ -213,11 +255,21 @@ func _tap(p: Vector2) -> void:
 		"prefight":
 			if back_button().grow(3).has_point(p):
 				game.to_menu()
-			elif paint_button().grow(2).has_point(p):
-				game.open_paint()
+			elif workshop_button().grow(2).has_point(p):
+				game.open_workshop()
 			elif fight_button().grow(3).has_point(p):
 				game.fight()
-		"paint":
+		"workshop":
+			var tr := tab_rects()
+			for key in tr:
+				if tr[key].has_point(p):
+					game.tab = key
+					return
+			if done_button().grow(3).has_point(p):
+				game.close_workshop()
+				return
+			if game.tab != "paint":
+				return
 			for row in 2:
 				var sw := swatches(row)
 				for i in sw.size():
@@ -233,8 +285,6 @@ func _tap(p: Vector2) -> void:
 			for i in ir.size():
 				if ir[i].grow(1).has_point(p):
 					game.set_paint("icon", Data.ICON_ORDER[i])
-			if done_button().grow(3).has_point(p):
-				game.close_paint()
 		"reward":
 			var rr := reward_rects()
 			for i in rr.size():
@@ -374,8 +424,8 @@ func _draw() -> void:
 	match game.mode:
 		"prefight":
 			_draw_prefight()
-		"paint":
-			_draw_paint()
+		"workshop":
+			_draw_workshop()
 		"reward":
 			_draw_reward()
 		"shop":
@@ -542,14 +592,96 @@ func _draw_prefight() -> void:
 	var f := fight_button()
 	_paper(f, Pal.GOLD)
 	_center(f, f.position.y + 4, "FIGHT", Pal.INK, 2)
-	_button(paint_button(), "PAINT", Pal.PAPER_DARK)
+	_button(workshop_button(), "WORKSHOP", Pal.PAPER_DARK)
 
 
 ## The paint screen: two rows of colours, the pattern, the icon, DONE.
-func _draw_paint() -> void:
-	_mid(36, "PAINT", Pal.GOLD, 2)
+## The workshop: its tabs, the panel, SHAPE or PAINT, DONE.
+func _draw_workshop() -> void:
+	_mid(36, "WORKSHOP", Pal.GOLD, 2)
 	var pr := paint_panel()
+	var tr := tab_rects()
+	for key in tr:
+		var on: bool = game.tab == key
+		draw_rect(tr[key], Pal.PAPER if on else Pal.PAPER_DARK)
+		draw_rect(tr[key], Pal.INK, false, 1.0)
+		_center(tr[key], tr[key].position.y + 5, key.to_upper(), Pal.INK if on else Pal.PENCIL)
 	_paper(pr)
+	if game.tab == "shape":
+		_draw_shape()
+	else:
+		_draw_paint()
+	_button(done_button(), "DONE", Pal.GOLD)
+
+
+## SHAPE: the material it takes (of your cap), a slider each, what it makes
+## your top (against how it was when you came in).
+func _draw_shape() -> void:
+	var pr := paint_panel()
+	var x0 := pr.position.x + 6
+	var sr := slider_rects()
+	var track_x: float = sr.size.position.x
+	var track_w: float = sr.size.size.x
+	var used := Data.material(game.shape)
+	var cap: float = game.material_cap()
+	_text(Vector2(x0, pr.position.y + 6), "MATERIAL", Pal.INK)
+	var mb := Rect2(track_x, pr.position.y + 7, track_w, 7)
+	_bar(mb, used / cap, Pal.GOLD.darkened(0.1))
+	draw_rect(mb, Pal.INK, false, 1.0)
+	var mt := "%d/%d" % [roundi(used), roundi(cap)]
+	_text(Vector2(pr.end.x - 6 - _w(mt), pr.position.y + 6), mt, Pal.INK)
+	for key in Data.SHAPE_ORDER:
+		var r: Rect2 = sr[key]
+		var lo: float = Data.SHAPE_RANGE[key][0]
+		var hi: float = Data.SHAPE_RANGE[key][1]
+		var f: float = (game.shape[key] - lo) / (hi - lo)
+		_text(Vector2(x0, r.position.y - 1), Data.SHAPE_NAMES[key], Pal.PENCIL)
+		draw_rect(r, Pal.PAPER_DARK)
+		draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * f), r.size.y)), Data.PLAYER_COLOR.darkened(0.1))
+		draw_rect(r, Pal.INK, false, 1.0)
+		var kx := r.position.x + r.size.x * f
+		draw_rect(Rect2(kx - 3, r.position.y - 3, 6, r.size.y + 6), Pal.INK)
+		draw_rect(Rect2(kx - 2, r.position.y - 2, 4, r.size.y + 4), Pal.PAPER)
+		var vt := _shape_value(key)
+		_text(Vector2(pr.end.x - 6 - _w(vt), r.position.y - 1), vt, Pal.INK)
+	# what it makes your top, against how it was
+	var now := Data.shape_stats(game.shape, game.stats)
+	var was := Data.shape_stats(game.shape_before, game.stats)
+	var rows := [["ATTACK", "atk", 2.0], ["DEFENCE", "guard", 0.3], ["WEIGHT", "mass", 2.4], ["SPIN TIME", "time", 90.0]]
+	now.time = now.spin / now.drain
+	was.time = was.spin / was.drain
+	var y := pr.position.y + 25 + Data.SHAPE_ORDER.size() * 19 + 4
+	for row in rows:
+		var a: float = was[row[1]] / row[2]
+		var b: float = now[row[1]] / row[2]
+		_text(Vector2(x0, y), row[0], Pal.PENCIL)
+		var br := Rect2(track_x, y + 1, track_w, 6)
+		draw_rect(br, Color(0, 0, 0, 0.15))
+		draw_rect(Rect2(br.position, Vector2(roundf(br.size.x * clampf(minf(a, b), 0.0, 1.0)), br.size.y)), Pal.PENCIL)
+		if b > a:
+			draw_rect(Rect2(br.position.x + roundf(br.size.x * clampf(a, 0.0, 1.0)), br.position.y, roundf(br.size.x * (clampf(b, 0.0, 1.0) - clampf(a, 0.0, 1.0))), br.size.y), NEW)
+		elif b < a:
+			draw_rect(Rect2(br.position.x + roundf(br.size.x * clampf(b, 0.0, 1.0)), br.position.y, roundf(br.size.x * (clampf(a, 0.0, 1.0) - clampf(b, 0.0, 1.0))), br.size.y), Pal.RED)
+		y += 11
+
+
+func _shape_value(key: String) -> String:
+	var v: float = game.shape[key]
+	match key:
+		"size":
+			return "%d%%" % roundi(v * 100.0)
+		"blades":
+			return str(roundi(v))
+		"style":
+			return "ROUND" if v < 0.5 else ("HOOK" if v < 1.5 else "FANG")
+		"rim":
+			return "CENTRE" if v < 0.34 else ("RIM" if v > 0.66 else "MIDDLE")
+	return "%d%%" % roundi(v * 100.0)
+
+
+## PAINT: two rows of colours, the pattern, the icon.
+func _draw_paint() -> void:
+	var pr := paint_panel()
 	var x0 := pr.position.x + 6
 	for row in 2:
 		_text(Vector2(x0, pr.position.y + 5 + row * 30), "COLOUR" if row == 0 else "SECOND COLOUR", Pal.PENCIL)
@@ -582,7 +714,6 @@ func _draw_paint() -> void:
 			for x in rows[y].length():
 				if rows[y][x] == "#":
 					draw_rect(Rect2(o + Vector2(x, y) * px, Vector2(px, px)), Pal.INK)
-	_button(done_button(), "DONE", Pal.GOLD)
 
 
 ## Your top: its three stats and its gear slots.
