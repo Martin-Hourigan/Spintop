@@ -1122,6 +1122,7 @@ func _load_paint() -> void:
 	for key in shape:
 		var v := float(cf.get_value("shape", key, shape[key]))
 		shape[key] = Data.SHAPE_STEPS[key][Data.step_of(key, v)]  # onto a step
+	shape.rim = Data.SHAPE_START.rim  # weight placement: fixed for now
 	paint.color = clampi(int(paint.color), 0, Data.PAINTS.size() - 1)
 	paint.color2 = clampi(int(paint.color2), 0, Data.PAINTS.size() - 1)
 	if not paint.pattern in Data.PATTERNS:

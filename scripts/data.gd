@@ -99,7 +99,7 @@ static func player_look(stats: Dictionary, paint := {}, shape := {}) -> Dictiona
 ## THICKNESS - heavier. WEIGHT AT - the centre (steadier, harder to knock
 ## about) .. the rim (spin lasts longer). Heavier tops spin up slower.
 const SHAPE_START := {"size": 1.0, "blades": 4, "length": 0.5, "style": 1.0, "thick": 0.5, "rim": 0.5}
-const SHAPE_ORDER := ["size", "blades", "length", "style", "thick", "rim"]
+const SHAPE_ORDER := ["size", "blades", "length", "style", "thick"]  # (rim - WEIGHT AT - stays in the middle for now: not shown)
 const SHAPE_STEPS := {"size": [0.8, 0.9, 1.0, 1.1, 1.2, 1.3], "blades": [2, 3, 4, 5, 6, 7, 8],
 	"length": [0.0, 0.25, 0.5, 0.75, 1.0], "thick": [0.0, 0.25, 0.5, 0.75, 1.0], "style": [0.0, 1.0, 2.0], "rim": [0.0, 0.5, 1.0]}
 const SHAPE_COSTED := ["size", "blades", "length", "thick"]
