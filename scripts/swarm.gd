@@ -31,6 +31,7 @@ var dying: Array = []  # knocked-out tops on their way: [top, seconds left]
 func _ready() -> void:
 	randomize()
 	blast_hits_own = false  # (your missiles don't hurt you here)
+	auto_dash = false  # (you steer)
 	arena = TerrainScript.new()
 	add_child(arena)
 	arena.build(randi())
@@ -135,7 +136,7 @@ func _offer_level() -> void:
 	var pool := []
 	for id in SWARM_GEAR:
 		if gear.has(id):
-			if gear[id] < Data.GEAR_MAX:
+			if gear[id] < Data.gear_max(id):
 				pool.append({"kind": "gear", "id": id})
 		elif gear.size() < Data.SWARM.slots:
 			pool.append({"kind": "gear", "id": id})

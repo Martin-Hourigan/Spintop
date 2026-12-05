@@ -217,11 +217,7 @@ func _tap(p: Vector2) -> void:
 	if game.mode in ["aim", "power", "clash"] and pause_button().grow(4).has_point(p):
 		game.pause(true)
 		return
-	if game.mode == "clash":
-		var ar := action_rects()
-		for id in ar:
-			if ar[id].grow(2).has_point(p):
-				game.start_aim(id)
+	if game.mode == "clash":  # (it plays itself)
 		return
 	match game.mode:
 		"menu":
@@ -278,6 +274,11 @@ func _tap(p: Vector2) -> void:
 			for i in rr.size():
 				if rr[i].has_point(p):
 					game.take(i)
+		"start":
+			var sr := reward_rects()
+			for i in sr.size():
+				if sr[i].has_point(p):
+					game.take_start(i)
 		"shop":
 			if back_button().grow(3).has_point(p):
 				game.to_menu()
@@ -414,7 +415,7 @@ func _draw() -> void:
 			_draw_prefight()
 		"workshop":
 			_draw_workshop()
-		"reward":
+		"reward", "start":
 			_draw_reward()
 		"shop":
 			_draw_shop()
@@ -432,8 +433,6 @@ func _draw() -> void:
 			_mid(s.y - 52, "TAP", Pal.PAPER)
 		"clash":
 			_draw_bars()
-			_draw_aim()
-			_draw_actions()
 		"fight_end":
 			_draw_bars()
 			var word: String = "YOU WIN" if game.won else {"out": "OUT!", "spin": "SPUN OUT", "time": "TOO SLOW"}.get(game.result, "YOU LOSE")
@@ -804,7 +803,7 @@ func _offer_name(o: Dictionary) -> String:
 ## A fight won: pick one of three. Each card shows what it changes.
 func _draw_reward() -> void:
 	var s := _size()
-	_mid(s.y * 0.5 - 70, "PICK ONE", Pal.GOLD, 2)
+	_mid(s.y * 0.5 - 70, "PICK YOUR WEAPON" if game.mode == "start" else "PICK ONE", Pal.GOLD, 2)
 	var rr := reward_rects()
 	for i in rr.size():
 		var o: Dictionary = game.offers[i]

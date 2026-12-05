@@ -132,6 +132,22 @@ with a fixed, nearly isometric camera.
   POWER +15% hits, HEAVY +15% weight, SPEED +12% steer, MAX SPIN +15,
   QUICK -10% charge, LEECH +1 spin a knockout.
 
+## Martin, 2026-12-06 (ladder plays itself)
+- The ladder runs itself: the AI aims and dashes; no buttons or bars.
+- Start: a choice of 3 weapons, then mostly level that weapon up; another
+  weapon only offered now and then.
+- Next (to agree): combinations when you own two weapons (offered in the
+  upgrades), and maybe a 4th weapon.
+
+## Built (after v0.13, not released) - MY CALLS
+- Ladder fights: no buttons; your top fires by itself at the nearest and
+  dashes by itself - out of an enemy missile's blast or a laser's line, or
+  now and then at a top 1.6-5 m away to ram it.
+- PLAY: pick your weapon - rifle, missiles or laser. Weapons have 5 levels
+  now (the rest of the gear 3). A reward's first card is your weapon up a
+  level; another weapon turns up in 15% of rewards (30% in a shop), as long
+  as you've a free slot (a slot can now be a reward too).
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

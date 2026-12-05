@@ -56,6 +56,7 @@ var aim_at := Vector2.ZERO  # where (on the bowl)
 var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
 var blast_hits_own := true  # a missile's blast hits its own side too
+var auto_dash := true  # your top dashes by itself (the ladder: it all plays itself)
 var _pair_wait := {}  # two tops just clashed: a moment before they can again
 var _shake := 0.0
 
@@ -144,16 +145,36 @@ func node() -> Dictionary:
 	return Data.RUN[stage]
 
 
-## PLAY on the menu: a new run.
+## PLAY on the menu: a new run - first, your weapon.
 func play() -> void:
 	new_run()
 	run_going = true
+	_pick_weapon()
+
+
+func _pick_weapon() -> void:
+	paused = false
+	offers = []
+	for id in Data.WEAPONS:
+		offers.append({"kind": "gear", "id": id, "price": 0})
+	_prefight_look()
+	mode = "start"
+
+
+## A weapon picked: yours, on to the first fight.
+func take_start(i: int) -> void:
+	if mode != "start" or i < 0 or i >= offers.size():
+		return
+	gear = {offers[i].id: 1}
 	_to_stage()
 
 
 ## CONTINUE: back where the run was.
 func continue_run() -> void:
-	_to_stage()
+	if gear.is_empty():
+		_pick_weapon()
+	else:
+		_to_stage()
 
 
 func _to_stage() -> void:
@@ -568,8 +589,7 @@ func _gear(dt: float, auto_all := false) -> void:
 		var enemies := _enemies_of(t.team)
 		if enemies.is_empty():
 			continue
-		if t.team == 1 or auto_all:
-			_think(t, enemies, dt)
+		_think(t, enemies, dt)  # every top's gear fires by itself (yours too)
 		if t.lv("mines") > 0:
 			t.mine_wait -= dt
 			if t.mine_wait <= 0.0:
@@ -593,6 +613,8 @@ func _think(t, enemies: Array, dt: float) -> void:
 			_unwarn(t)
 			_laser(t, dir)
 		return
+	if t == you and auto_dash and t.ready("dash") and _auto_dash(t, enemies):
+		return
 	t.aim_wait -= dt
 	if t.aim_wait > 0.0:
 		return
@@ -609,6 +631,33 @@ func _think(t, enemies: Array, dt: float) -> void:
 					t.warn = {"dir": (target.p - t.p).normalized(), "time": Data.GEAR.laser.warn}
 					t.charge.laser = t.charge_time("laser")
 			return
+
+
+## Your top dashing by itself: out of a missile's blast or a laser's line
+## coming its way; else now and then at the nearest one, to ram it. Whether
+## it did.
+func _auto_dash(t, enemies: Array) -> bool:
+	for b in bombs:
+		if b.team != t.team and b.t > 0.35 and t.p.distance_to(b.to) < b.blast + t.radius():
+			var away: Vector2 = (t.p - b.to).normalized() if t.p.distance_to(b.to) > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
+			use(t, "dash", t.p + away * 3.0)
+			return true
+	for o in enemies:
+		if o.warn.is_empty():
+			continue
+		var d: Vector2 = o.warn.dir
+		var rel: Vector2 = t.p - o.p
+		var side := rel.cross(d)
+		if rel.dot(d) > 0.0 and absf(side) < t.radius() + 0.4:
+			var out := Vector2(-d.y, d.x) * (-1.0 if side > 0.0 else 1.0)
+			use(t, "dash", t.p + out * 3.0)
+			return true
+	var near = _nearest(t.p, enemies)
+	var dist: float = near.p.distance_to(t.p)
+	if dist > 1.6 and dist < 5.0 and randf() < 0.02:
+		use(t, "dash", near.p + near.v * 0.3)
+		return true
+	return false
 
 
 ## A laser's warning: a thin red line from it, the way it'll fire.
@@ -1180,7 +1229,7 @@ func _pool(need_slot := true) -> Array:
 			out.append({"kind": "stat", "id": s, "price": Data.PRICES.stat})
 	for id in Data.GEAR:
 		if gear.has(id):
-			if gear[id] < Data.GEAR_MAX:
+			if gear[id] < Data.gear_max(id):
 				out.append({"kind": "gear", "id": id, "price": Data.PRICES.upgrade})
 		elif free_slots() > 0 or not need_slot:
 			out.append({"kind": "gear", "id": id, "price": Data.PRICES.gear})
@@ -1191,15 +1240,18 @@ func _pool(need_slot := true) -> Array:
 func _offer_rewards() -> void:
 	var pool := _pool()
 	pool.shuffle()
-	var gear_ones := pool.filter(func(o): return o.kind == "gear")
+	var ups := pool.filter(func(o): return o.kind == "gear" and o.id in Data.WEAPONS and gear.has(o.id))
+	var others := pool.filter(func(o): return o.kind == "gear" and o.id in Data.WEAPONS and not gear.has(o.id))
+	var rest := pool.filter(func(o): return not (o.kind == "gear" and o.id in Data.WEAPONS))
 	offers = []
-	if not gear_ones.is_empty():
-		offers.append(gear_ones[0])
-	for o in pool:
+	if not ups.is_empty():  # your weapon up a level, nearly always
+		offers.append(ups[0])
+	if not others.is_empty() and randf() < Data.RARE_WEAPON:  # another weapon: now and then
+		offers.append(others[0])
+	for o in rest:
 		if offers.size() >= 3:
 			break
-		if not o in offers:
-			offers.append(o)
+		offers.append(o)
 	_prefight_look()
 	mode = "reward"
 
@@ -1237,9 +1289,13 @@ func _open_shop() -> void:
 	var pool := _pool(false)
 	pool.shuffle()
 	offers = []
-	var gear_ones := pool.filter(func(o): return o.kind == "gear")
+	var gear_ones := pool.filter(func(o): return o.kind == "gear" and (gear.has(o.id) or not o.id in Data.WEAPONS))
+	var others := pool.filter(func(o): return o.kind == "gear" and o.id in Data.WEAPONS and not gear.has(o.id))
 	var stat_ones := pool.filter(func(o): return o.kind == "stat" or o.kind == "dash")
+	gear_ones.sort_custom(func(a, b): return a.id in Data.WEAPONS and not b.id in Data.WEAPONS)  # your weapon first
 	offers.append_array(gear_ones.slice(0, 3))
+	if not others.is_empty() and randf() < Data.RARE_WEAPON * 2.0:
+		offers.append(others[0])
 	offers.append_array(stat_ones.slice(0, 1))
 	if slots < Data.SLOTS[1]:
 		offers.append({"kind": "slot", "id": "slot", "price": Data.PRICES.slot})
@@ -1264,7 +1320,7 @@ func can_buy(i: int) -> bool:
 		return false
 	if o.kind == "gear" and not gear.has(o.id) and free_slots() <= 0:
 		return false
-	if o.kind == "gear" and int(gear.get(o.id, 0)) >= Data.GEAR_MAX:
+	if o.kind == "gear" and int(gear.get(o.id, 0)) >= Data.gear_max(o.id):
 		return false
 	if o.kind == "stat" and stats[o.id] >= Data.STAT_MAX:
 		return false

@@ -181,16 +181,21 @@ const ICON_ORDER := ["", "star", "heart", "bolt", "skull", "eye", "crown", "moon
 const SLOTS := [1, 3]  # start, most
 const GEAR_MAX := 3
 const AIMED := ["rifle", "laser", "missiles"]
-const START_GEAR := {"rifle": 1}
+const START_GEAR := {}  # (the ladder: you pick one of WEAPONS to start)
+## The three weapons: you start with one of them and mostly level it up (to
+## 5); another one's offered now and then (RARE_WEAPON: the chance a reward
+## has one). The rest of the gear (mines, blades, magnet, guard) is 3 levels.
+const WEAPONS := ["rifle", "missiles", "laser"]
+const RARE_WEAPON := 0.15
 const GEAR := {
 	"rifle": {"name": "RIFLE", "line": "SHOTS IN A LINE",
-		"charge": [4.4, 3.6, 2.8], "hit": [4.0, 4.0, 5.0], "shots": [1, 2, 3], "push": 0.9, "speed": 13.0,
+		"charge": [4.4, 3.8, 3.2, 2.7, 2.2], "hit": [4.0, 4.0, 5.0, 5.0, 6.0], "shots": [1, 2, 2, 3, 4], "push": 0.9, "speed": 13.0,
 		"show": [["SHOTS", "shots", "%d"], ["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"]]},
-	"laser": {"name": "LASER", "line": "A BEAM TO THE RIM. HITS ALL IN LINE",
-		"charge": [10.0, 8.4, 6.8], "hit": [14.0, 18.0, 22.0], "push": 1.2, "warn": 0.6, "width": 0.3,
+	"laser": {"name": "LASER", "line": "A BEAM. HITS ALL IN ITS LINE",
+		"charge": [10.0, 8.8, 7.6, 6.6, 5.6], "hit": [14.0, 18.0, 22.0, 26.0, 30.0], "push": 1.2, "warn": 0.6, "width": 0.3,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
-	"missiles": {"name": "MISSILES", "line": "LOBBED. BLASTS AN AREA. YOU TOO",
-		"charge": [8.4, 7.2, 6.0], "hit": [10.0, 13.0, 16.0], "blast": [1.3, 1.5, 1.7], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
+	"missiles": {"name": "MISSILES", "line": "LOBBED. BLASTS AN AREA",
+		"charge": [8.4, 7.4, 6.4, 5.6, 4.8], "hit": [10.0, 13.0, 16.0, 19.0, 22.0], "blast": [1.3, 1.5, 1.7, 1.9, 2.1], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
 	"blades": {"name": "BLADES", "line": "REACH AND HARDER HITS",
 		"reach": [0.18, 0.26, 0.34], "atk": [1.3, 1.5, 1.7],
@@ -210,8 +215,13 @@ const GEAR := {
 static func gear_val(id: String, key: String, level: int) -> float:
 	var g: Variant = GEAR[id][key]
 	if typeof(g) == TYPE_ARRAY:
-		return g[clampi(level, 1, GEAR_MAX) - 1]
+		return g[clampi(level, 1, g.size()) - 1]
 	return g
+
+
+## How many levels a gear has (weapons 5, the rest 3).
+static func gear_max(id: String) -> int:
+	return 5 if id in WEAPONS else GEAR_MAX
 
 
 ## Gear's numbers at a level - or from one level to the next ("2.6S>2.0S"):

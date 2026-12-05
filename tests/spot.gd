@@ -48,8 +48,10 @@ func _run() -> void:
 	await frames(30)
 	check(g.you.spinning() and g.foes.size() == 1 and g.foes[0].spinning(), "  two tops battle behind it")
 	g.hud._tap(g.hud.menu_buttons().play.get_center())
-	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "PLAY: the first fight's screen")
-	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear == Data.START_GEAR, "  your top: stats at 1, one slot (a rifle in it)")
+	check(g.mode == "start" and g.offers.size() == 3, "PLAY: pick your weapon (one of three)")
+	g.hud._tap(g.hud.reward_rects()[0].get_center())
+	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "  picked: the first fight's screen")
+	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear == {Data.WEAPONS[0]: 1}, "  your top: stats at 1, one slot, your weapon in it", str(g.gear))
 	check(g.foes.size() == 1 and g.foes_text() == "PIP", "  who's next shown", g.foes_text())
 	g.hud._tap(g.hud.back_button().get_center())
 	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
@@ -129,38 +131,34 @@ func _run() -> void:
 	check(g.paused and g.fight_time == t0, "the pause button: everything stops")
 	g.hud._tap(g.hud.pause_buttons().resume.get_center())
 	check(not g.paused, "  RESUME")
-	# DASH, aimed: slow while you pick, then it dashes there
-	check(g.actions() == ["dash", "rifle"], "the clash's buttons: DASH and your RIFLE", str(g.actions()))
-	g.you.p = Vector2(0, 0)
-	g.you.v = Vector2.ZERO
-	g.hud._tap(g.hud.action_rects().dash.get_center())
-	check(g.aiming == "" and not g.you.ready("dash"), "  DASH starts empty: it has to charge up first")
-	g.you.charge.dash = 0.0
-	g.hud._tap(g.hud.action_rects().dash.get_center())
-	check(g.aiming == "dash", "  charged, tapped: aiming")
-	var ft: float = g.fight_time
-	await frames(6)
-	var slow: float = g.fight_time - ft
-	check(slow < 6.0 / 60.0 * 0.5, "  time slows while you pick", "%.3f" % slow)
-	g.aim_to(Vector2(3, 0))
-	check(g.aim_shown and g.aim_at == Vector2(3, 0), "  a finger down: the aim shown")
-	g.release_aim(Vector2(3, 0))
-	check(g.aiming == "" and g.you.v.x > 3.0 and not g.you.ready("dash"), "  let go: it dashes that way, DASH recharging")
-	# the rifle: a burst along a line, hits the first of theirs
-	g.you.charge.rifle = 0.0
+	# it plays itself: your rifle fires at the nearest by itself
 	g.you.p = Vector2(-2, 0)
+	g.you.v = Vector2.ZERO
 	g.foes[0].p = Vector2(2, 0)
 	g.foes[0].v = Vector2.ZERO
+	g.you.charge.rifle = 0.0
+	g.you.aim_wait = 0.0
+	g.you.charge.dash = 9.0
 	var s0: float = g.foes[0].spin
-	g.start_aim("rifle")
-	g.release_aim(Vector2(2, 0))
-	check(g.bullets.size() == 1, "RIFLE: one shot at level 1")
+	g._gear(0.01)
+	check(g.bullets.size() == 1, "it plays itself: your RIFLE fires at the nearest (one shot at level 1)")
 	for k in 40:
 		g.foes[0].p = Vector2(2, 0)
 		g._bullets_step(1.0 / 60.0)
 	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 3.0, "  it hits", "%.1f > %.1f" % [s0, g.foes[0].spin])
-	g.start_aim("rifle")
-	check(g.aiming == "", "  not ready again yet: can't aim it")
+	# ...and dashes by itself: out of a missile's blast
+	g.you.charge.dash = 0.0
+	g.you.p = Vector2(0, 0)
+	g.you.v = Vector2.ZERO
+	g.bombs.append({"from": Vector2(3, 0), "to": Vector2(0.3, 0), "t": 0.5, "flight": 1.0, "team": 1, "hit": 10.0, "blast": 1.5,
+		"node": Node3D.new(), "mark": Node3D.new(), "gone": false})
+	g.you.aim_wait = 9.0
+	g._think(g.you, g._enemies_of(0), 0.01)
+	check(not g.you.ready("dash") and g.you.v.x < -3.0, "  ...and DASHES by itself, out of a missile's blast")
+	for b in g.bombs:
+		b.node.free()
+		b.mark.free()
+	g.bombs.clear()
 	# laser: a beam to the rim, everything across it
 	g.gear = {"laser": 1}
 	g.stage = 1
@@ -304,7 +302,8 @@ func _run() -> void:
 	check(g.mode == "fight_end" and g.won and g.gold == Data.GOLD.base + Data.GOLD.each * 3, "  all of theirs out: won, gold", str(g.gold))
 	g.end_wait = 0.0
 	g.tap()
-	check(g.mode == "reward" and g.offers.size() == 3 and g.offers.any(func(o): return o.kind == "gear"), "  a pick of three (gear among it)")
+	check(g.mode == "reward" and g.offers.size() == 3 and g.offers[0].kind == "gear" and g.gear.has(g.offers[0].id), "  a pick of three: your weapon up a level first", str(g.offers[0]))
+	check(Data.gear_max("rifle") == 5 and Data.gear_max("guard") == 3, "  weapons go to level 5 (the rest 3)")
 	var i_stat := -1
 	for i in g.offers.size():
 		if g.offers[i].kind == "stat":
@@ -377,7 +376,7 @@ func _run() -> void:
 	check(g.mode == "champion", "  beaten: CHAMPION")
 	# the lines on cards
 	var lines: Array = Data.gear_lines("rifle", 1, 2)
-	check(lines[0][1] == "1>2" and lines[1][1] == "4.4S>3.6S", "gear cards show the change", str(lines))
+	check(lines[0][1] == "1>2" and lines[1][1] == "4.4S>3.8S", "gear cards show the change", str(lines))
 	# the camera: all of the bowl before a fight; in, on the tops, when they're close
 	g.play()
 	for k in 60:
@@ -401,11 +400,6 @@ func _run() -> void:
 		_launch()
 		var t := 0.0
 		while g.mode == "clash" and t < 60.0:
-			for id in g.actions():  # aims everything at the nearest as soon as it's ready
-				if g.you.ready(id) and id != "dash":
-					var near = g._nearest(g.you.p, g._enemies_of(0))
-					if near != null:
-						g.use(g.you, id, near.p)
 			g.step(1.0 / 30.0)
 			t += 1.0 / 30.0
 		check(g.mode == "fight_end", "  fight %d plays out by itself" % (stage + 1), "%s in %.0fs" % [g.result, t])
