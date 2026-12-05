@@ -7,6 +7,7 @@ extends Node3D
 ## it spins, an invisible block moves with it, shoving the fallen ones aside.
 
 const Data = preload("res://scripts/data.gd")
+const Shapes = preload("res://scripts/shapes.gd")
 
 var team := 0  # 0 yours, 1 theirs
 var nick := ""
@@ -128,61 +129,76 @@ func _build(look: Dictionary) -> void:
 	add_child(_tilt)
 	_body = Node3D.new()
 	_tilt.add_child(_body)
-	var steel := Color(0.75, 0.75, 0.8)
+	var steel := Color(0.78, 0.79, 0.84)
+	var dark := Color(0.16, 0.16, 0.19)
+	# the tip: a cone, a ball on the end
 	var tip := CylinderMesh.new()
-	tip.top_radius = 0.16
-	tip.bottom_radius = 0.05
-	tip.height = 0.24
-	_add(tip, Vector3(0, 0.12, 0), steel)
+	tip.top_radius = 0.15
+	tip.bottom_radius = 0.035
+	tip.height = 0.22
+	_add(tip, Vector3(0, 0.13, 0), steel, true)
+	var ball := SphereMesh.new()
+	ball.radius = 0.045
+	ball.height = 0.09
+	_add(ball, Vector3(0, 0.035, 0), steel, true)
+	# the weight: a metal disc with a rounded edge
 	var disc := CylinderMesh.new()
-	disc.top_radius = 0.42
-	disc.bottom_radius = 0.42
-	disc.height = 0.1
-	_add(disc, Vector3(0, 0.29, 0), Color(0.55, 0.56, 0.6))
+	disc.top_radius = 0.4
+	disc.bottom_radius = 0.34
+	disc.height = 0.08
+	_add(disc, Vector3(0, 0.29, 0), Color(0.6, 0.62, 0.67), true)
+	var lip := TorusMesh.new()
+	lip.inner_radius = 0.35
+	lip.outer_radius = 0.43
+	lip.rings = 32
+	_add(lip, Vector3(0, 0.3, 0), Color(0.68, 0.7, 0.75), true)
+	# the ring: one bladed piece
 	var ring_y := 0.43
-	var core := CylinderMesh.new()
-	core.top_radius = 0.42
-	core.bottom_radius = 0.46
-	core.height = 0.14
-	_add(core, Vector3(0, ring_y, 0), color)
-	for k in spikes:
-		var spike := BoxMesh.new()
-		spike.size = Vector3(0.2, 0.12, 0.15)
-		var a := TAU * k / float(spikes)
-		var sc: Color = color.darkened(0.35) if k % 2 == 0 else color.lightened(0.25)
+	var blades := int(look.get("spikes", 6))
+	var cols := []
+	for k in blades:
+		var bc: Color = color.darkened(0.2) if k % 2 == 0 else color.lightened(0.15)
 		match pattern:
 			"solid", "band", "dots":
-				sc = color.darkened(0.15)
+				bc = color
 			"two-tone":
-				sc = color2
+				bc = color2
 			"stripes":
-				sc = color if k % 2 == 0 else color2
-		var node := _add(spike, Vector3(cos(a) * 0.5, ring_y, sin(a) * 0.5), sc)
-		node.rotation.y = -a
+				bc = color if k % 2 == 0 else color2
+		cols.append(bc)
+	var rm := MeshInstance3D.new()
+	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, color)
+	var ringmat := StandardMaterial3D.new()
+	ringmat.vertex_color_use_as_albedo = true
+	ringmat.roughness = 0.4
+	ringmat.metallic = 0.1
+	rm.material_override = ringmat
+	rm.position = Vector3(0, ring_y, 0)
+	_body.add_child(rm)
 	if pattern == "band":
 		var band := TorusMesh.new()
-		band.inner_radius = 0.27
-		band.outer_radius = 0.36
-		_add(band, Vector3(0, ring_y + 0.06, 0), color2)
+		band.inner_radius = 0.24
+		band.outer_radius = 0.3
+		band.rings = 32
+		_add(band, Vector3(0, ring_y + 0.08, 0), color2)
 	if pattern == "dots":
 		for k in 6:
-			var dotm := CylinderMesh.new()
-			dotm.top_radius = 0.05
-			dotm.bottom_radius = 0.05
-			dotm.height = 0.03
+			var dotm := SphereMesh.new()
+			dotm.radius = 0.04
+			dotm.height = 0.05
 			var a4 := TAU * (k + 0.5) / 6.0
-			_add(dotm, Vector3(cos(a4) * 0.31, ring_y + 0.075, sin(a4) * 0.31), color2)
+			_add(dotm, Vector3(cos(a4) * 0.27, ring_y + 0.085, sin(a4) * 0.27), color2)
 	if pattern == "two-tone":
-		var lower := CylinderMesh.new()
-		lower.top_radius = 0.46
-		lower.bottom_radius = 0.43
-		lower.height = 0.05
-		_add(lower, Vector3(0, ring_y - 0.06, 0), color2)
+		var skirt := TorusMesh.new()
+		skirt.inner_radius = 0.38
+		skirt.outer_radius = 0.46
+		skirt.rings = 32
+		_add(skirt, Vector3(0, ring_y - 0.06, 0), color2)
 	_blur = MeshInstance3D.new()
 	var bl := CylinderMesh.new()
-	bl.top_radius = 0.62
-	bl.bottom_radius = 0.62
-	bl.height = 0.16
+	bl.top_radius = 0.64
+	bl.bottom_radius = 0.64
+	bl.height = 0.12
 	_blur.mesh = bl
 	var blm := StandardMaterial3D.new()
 	blm.albedo_color = Color(color, 0.0)
@@ -190,78 +206,126 @@ func _build(look: Dictionary) -> void:
 	blm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_blur.material_override = blm
 	_blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_blur.position = Vector3(0, ring_y, 0)
+	_blur.position = Vector3(0, ring_y + 0.01, 0)
 	_tilt.add_child(_blur)
-	var cap := CylinderMesh.new()
-	cap.top_radius = 0.17
-	cap.bottom_radius = 0.19
-	cap.height = 0.06
-	_add(cap, Vector3(0, ring_y + 0.1, 0), Color(0.95, 0.93, 0.88))
+	# the cap: a white dome, its icon on top
+	var cap := SphereMesh.new()
+	cap.radius = 0.2
+	cap.height = 0.08
+	cap.is_hemisphere = true
+	_add(cap, Vector3(0, ring_y + 0.09, 0), Color(0.96, 0.94, 0.9))
 	var icon: String = look.get("icon", "")
 	if Data.ICONS.has(icon):
 		var quad := QuadMesh.new()
-		quad.size = Vector2(0.3, 0.3)
+		quad.size = Vector2(0.28, 0.28)
 		var qi := MeshInstance3D.new()
 		qi.mesh = quad
 		qi.material_override = icon_material(icon, Color(0.12, 0.1, 0.1))
 		qi.rotation.x = -PI * 0.5
-		qi.position = Vector3(0, ring_y + 0.135, 0)
+		qi.position = Vector3(0, ring_y + 0.175, 0)
 		_body.add_child(qi)
 	elif not look.has("icon"):
-		var dot := BoxMesh.new()
-		dot.size = Vector3(0.1, 0.03, 0.04)
-		_add(dot, Vector3(0.06, ring_y + 0.14, 0), color.darkened(0.3))
-	# its gear, on top
+		var dot := SphereMesh.new()
+		dot.radius = 0.04
+		dot.height = 0.05
+		_add(dot, Vector3(0.09, ring_y + 0.16, 0), color.darkened(0.3))
+	# its gear, round the hub
 	var unit := Data.TOP_SCALE * size  # world units to model units
-	var dark := Color(0.2, 0.2, 0.24)
+	var top_y := ring_y + 0.09
 	if lv("blades") > 0:
+		var long := 0.34 + reach / unit
 		for k in 3:
-			var blade := BoxMesh.new()
-			var long := 0.3 + reach / unit
-			blade.size = Vector3(long, 0.05, 0.1)
 			var a2 := TAU * k / 3.0 + 0.5
-			var bn := _add(blade, Vector3(cos(a2), 0, sin(a2)) * (0.42 + long * 0.5) + Vector3(0, ring_y + 0.04, 0), Color(0.88, 0.9, 0.95))
-			bn.rotation.y = -a2
+			var bm := MeshInstance3D.new()
+			bm.mesh = Shapes.blade(long, 0.16, 0.035, Color(0.9, 0.92, 0.96))
+			var mat := StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.metallic = 0.6
+			mat.roughness = 0.25
+			bm.material_override = mat
+			bm.position = Vector3(cos(a2), 0, sin(a2)) * 0.36 + Vector3(0, ring_y + 0.03, 0)
+			bm.rotation.y = -a2
+			_body.add_child(bm)
 	if lv("guard") > 0:
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.5
-		ring.outer_radius = 0.6
-		_add(ring, Vector3(0, ring_y - 0.08, 0), Color(0.6, 0.62, 0.68))
+		var gr := TorusMesh.new()
+		gr.inner_radius = 0.5
+		gr.outer_radius = 0.6
+		gr.rings = 48
+		_add(gr, Vector3(0, ring_y - 0.06, 0), Color(0.62, 0.64, 0.7), true)
 	if lv("missiles") > 0:
 		for side in [-1, 1]:
-			var pod := BoxMesh.new()
-			pod.size = Vector3(0.12, 0.1, 0.24)
-			_add(pod, Vector3(side * 0.27, ring_y + 0.13, 0), dark)
-			var nose := BoxMesh.new()
-			nose.size = Vector3(0.08, 0.07, 0.06)
-			_add(nose, Vector3(side * 0.27, ring_y + 0.13, 0.14), Color(1.0, 0.55, 0.2))
+			var pod := CapsuleMesh.new()
+			pod.radius = 0.055
+			pod.height = 0.26
+			var pn := _add(pod, Vector3(side * 0.27, top_y + 0.02, -0.02), dark, true)
+			pn.rotation.x = PI * 0.5
+			var nose := CylinderMesh.new()
+			nose.top_radius = 0.0
+			nose.bottom_radius = 0.05
+			nose.height = 0.08
+			var nn := _add(nose, Vector3(side * 0.27, top_y + 0.02, 0.14), Color(1.0, 0.55, 0.2))
+			nn.rotation.x = PI * 0.5
 	if lv("laser") > 0:
-		var eye := SphereMesh.new()
-		eye.radius = 0.09
-		eye.height = 0.18
-		_add(eye, Vector3(-0.22, ring_y + 0.16, -0.22), Color(1.0, 0.2, 0.2))
+		var house := CylinderMesh.new()
+		house.top_radius = 0.07
+		house.bottom_radius = 0.09
+		house.height = 0.08
+		_add(house, Vector3(-0.22, top_y, -0.22), dark, true)
+		var lens := SphereMesh.new()
+		lens.radius = 0.055
+		lens.height = 0.11
+		var ln := _add(lens, Vector3(-0.22, top_y + 0.05, -0.22), Color(1.0, 0.2, 0.2))
+		var lm: StandardMaterial3D = ln.material_override
+		lm.emission_enabled = true
+		lm.emission = Color(1.0, 0.15, 0.1)
 	if lv("rifle") > 0:
-		var barrel := BoxMesh.new()
-		barrel.size = Vector3(0.06, 0.06, 0.34)
-		_add(barrel, Vector3(0.22, ring_y + 0.12, 0.3), dark)
-		var stock := BoxMesh.new()
-		stock.size = Vector3(0.12, 0.08, 0.12)
-		_add(stock, Vector3(0.22, ring_y + 0.12, 0.18), Color(0.45, 0.32, 0.2))
+		var body := CapsuleMesh.new()
+		body.radius = 0.055
+		body.height = 0.2
+		var bn2 := _add(body, Vector3(0.22, top_y + 0.02, 0.16), Color(0.42, 0.3, 0.2))
+		bn2.rotation.x = PI * 0.5
+		var barrel := CylinderMesh.new()
+		barrel.top_radius = 0.022
+		barrel.bottom_radius = 0.022
+		barrel.height = 0.22
+		var brn := _add(barrel, Vector3(0.22, top_y + 0.03, 0.34), dark, true)
+		brn.rotation.x = PI * 0.5
+		var muzzle := TorusMesh.new()
+		muzzle.inner_radius = 0.02
+		muzzle.outer_radius = 0.04
+		var mz := _add(muzzle, Vector3(0.22, top_y + 0.03, 0.45), dark, true)
+		mz.rotation.x = PI * 0.5
 	if lv("magnet") > 0:
+		var arch := TorusMesh.new()  # stood on end, half in the hub: a horseshoe
+		arch.inner_radius = 0.06
+		arch.outer_radius = 0.11
+		arch.rings = 24
+		var an := _add(arch, Vector3(-0.22, top_y, 0.24), Color(0.85, 0.2, 0.2))
+		an.rotation.z = PI * 0.5
 		for side in [-1, 1]:
-			var arm := BoxMesh.new()
-			arm.size = Vector3(0.06, 0.16, 0.06)
-			_add(arm, Vector3(-0.22 + side * 0.08, ring_y + 0.2, 0.24), Color(0.85, 0.2, 0.2) if side < 0 else Color(0.85, 0.85, 0.9))
-		var bar := BoxMesh.new()
-		bar.size = Vector3(0.23, 0.06, 0.07)
-		_add(bar, Vector3(-0.22, ring_y + 0.12, 0.24), dark)
+			var tipm := CylinderMesh.new()
+			tipm.top_radius = 0.028
+			tipm.bottom_radius = 0.028
+			tipm.height = 0.04
+			_add(tipm, Vector3(-0.22, top_y + 0.01, 0.24 + side * 0.085), Color(0.88, 0.88, 0.92), true)
 	if lv("mines") > 0:
-		var hopper := BoxMesh.new()
-		hopper.size = Vector3(0.2, 0.14, 0.2)
-		_add(hopper, Vector3(0.22, ring_y + 0.14, -0.24), dark)
-		var light := BoxMesh.new()
-		light.size = Vector3(0.06, 0.04, 0.06)
-		_add(light, Vector3(0.22, ring_y + 0.23, -0.24), Color(1.0, 0.2, 0.2))
+		var can := CylinderMesh.new()
+		can.top_radius = 0.09
+		can.bottom_radius = 0.1
+		can.height = 0.1
+		_add(can, Vector3(0.22, top_y + 0.02, -0.24), dark, true)
+		var lid := SphereMesh.new()
+		lid.radius = 0.09
+		lid.height = 0.06
+		lid.is_hemisphere = true
+		_add(lid, Vector3(0.22, top_y + 0.07, -0.24), Color(0.3, 0.3, 0.34), true)
+		var light := SphereMesh.new()
+		light.radius = 0.025
+		light.height = 0.05
+		var lt := _add(light, Vector3(0.22, top_y + 0.13, -0.24), Color(1.0, 0.2, 0.2))
+		var ltm: StandardMaterial3D = lt.material_override
+		ltm.emission_enabled = true
+		ltm.emission = Color(1.0, 0.1, 0.1)
 
 
 func _cast(n: Node, on: bool) -> void:
@@ -288,13 +352,13 @@ static func icon_material(icon: String, ink: Color) -> StandardMaterial3D:
 	return m
 
 
-func _add(mesh: Mesh, at: Vector3, col: Color) -> MeshInstance3D:
+func _add(mesh: Mesh, at: Vector3, col: Color, metal := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.roughness = 0.55
-	m.metallic = 0.2 if col.s < 0.2 else 0.0
+	m.roughness = 0.3 if metal else 0.45
+	m.metallic = 0.65 if metal else 0.05
 	mi.material_override = m
 	mi.position = at
 	_body.add_child(mi)
@@ -361,7 +425,7 @@ func show_frame(dt: float) -> void:
 	var turn := minf(spin * TURN, TURN_MOST)
 	_angle += turn * dt
 	var bm: StandardMaterial3D = _blur.material_override
-	bm.albedo_color.a = clampf((turn - 14.0) / 30.0, 0.0, 0.6)
+	bm.albedo_color.a = clampf((turn - 22.0) / 40.0, 0.0, 0.35)
 	_body.rotation.y = _angle
 	_wobble += dt * (4.0 + sf * 6.0)
 	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.3

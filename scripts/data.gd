@@ -80,7 +80,7 @@ static func player_look(stats: Dictionary, paint := {}) -> Dictionary:
 	var pt: Dictionary = START_PAINT.duplicate()
 	pt.merge(paint, true)
 	return {"mass": weight_mass(stats.weight), "drain": tip_drain(stats.tip), "spin": launch_spin(stats.launch),
-		"drive": 1.2, "scale": 1.0, "spikes": 6, "color": PAINTS[pt.color], "color2": PAINTS[pt.color2],
+		"drive": 1.2, "scale": 1.0, "spikes": 4, "style": "hook", "color": PAINTS[pt.color], "color2": PAINTS[pt.color2],
 		"pattern": pt.pattern, "icon": pt.icon}
 
 
@@ -166,15 +166,15 @@ static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
 
 ## The other tops: their look (mass, drain, spin, drive, scale, colour) and gear.
 const FOES := {
-	"mini": {"name": "MINI", "mass": 0.45, "drain": 2.30, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "gear": {}},
-	"pip": {"name": "PIP", "mass": 0.85, "drain": 1.90, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "gear": {}},
-	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 1.90, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "gear": {"rifle": 1}},
-	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 1.80, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "gear": {"missiles": 1}},
-	"bram": {"name": "BRAM", "mass": 1.5, "drain": 1.50, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 8, "gear": {"guard": 1}},
-	"okko": {"name": "OKKO", "mass": 1.0, "drain": 1.70, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "gear": {"laser": 1}},
-	"vex": {"name": "VEX", "mass": 0.8, "drain": 2.00, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 4, "gear": {"blades": 2}},
-	"miner": {"name": "MINER", "mass": 0.9, "drain": 1.80, "spin": 75.0, "drive": 2.4, "scale": 0.95, "color": Color(0.6, 0.45, 0.3), "spikes": 5, "gear": {"mines": 1}},
-	"raz": {"name": "RAZ", "mass": 2.0, "drain": 1.30, "spin": 120.0, "drive": 0.8, "scale": 1.45, "color": Color(0.85, 0.25, 0.25), "spikes": 8, "gear": {"missiles": 2, "laser": 1, "guard": 1}},
+	"mini": {"name": "MINI", "mass": 0.45, "drain": 2.30, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}},
+	"pip": {"name": "PIP", "mass": 0.85, "drain": 1.90, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 5, "style": "hook", "gear": {}},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 1.90, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rifle": 1}},
+	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 1.80, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "style": "round", "gear": {"missiles": 1}},
+	"bram": {"name": "BRAM", "mass": 1.5, "drain": 1.50, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 7, "style": "round", "gear": {"guard": 1}},
+	"okko": {"name": "OKKO", "mass": 1.0, "drain": 1.70, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "style": "hook", "gear": {"laser": 1}},
+	"vex": {"name": "VEX", "mass": 0.8, "drain": 2.00, "spin": 78.0, "drive": 3.0, "scale": 0.95, "color": Color(0.3, 0.75, 0.75), "spikes": 3, "style": "fang", "gear": {"blades": 2}},
+	"miner": {"name": "MINER", "mass": 0.9, "drain": 1.80, "spin": 75.0, "drive": 2.4, "scale": 0.95, "color": Color(0.6, 0.45, 0.3), "spikes": 5, "style": "round", "gear": {"mines": 1}},
+	"raz": {"name": "RAZ", "mass": 2.0, "drain": 1.30, "spin": 120.0, "drive": 0.8, "scale": 1.45, "color": Color(0.85, 0.25, 0.25), "spikes": 7, "style": "hook", "gear": {"missiles": 2, "laser": 1, "guard": 1}},
 }
 
 ## The run, in order: fights (whose tops), shops, the boss at the end.

@@ -207,8 +207,11 @@ func _bowl_texture() -> ImageTexture:
 func sparks(at: Vector3, hard: float) -> void:
 	for k in clampi(int(hard * 3.0), 3, 14):
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE * 0.08
+		var bm := SphereMesh.new()
+		bm.radius = 0.045
+		bm.height = 0.09
+		bm.radial_segments = 6
+		bm.rings = 3
 		mi.mesh = bm
 		mi.material_override = _spark_mat
 		mi.position = at + Vector3(0, 0.35, 0)

@@ -180,7 +180,7 @@ func _prefight() -> void:
 	_clear_fight()
 	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.p = Vector2.ZERO
-	you.spin = 60.0
+	you.spin = 22.0  # turning slowly: on show
 	for id in node().foes:
 		_make_foe(id)
 	_place_foes(-PI * 0.5)
@@ -654,6 +654,42 @@ func _area_mesh(center: Vector2, radius: float) -> ArrayMesh:
 	return st.commit()
 
 
+## A missile: a round body, a pointed nose, four fins (pointing along +Y).
+func _missile(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.08
+	cap.height = 0.36
+	body.mesh = cap
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.85, 0.86, 0.9)
+	bm.metallic = 0.4
+	bm.roughness = 0.35
+	body.material_override = bm
+	root.add_child(body)
+	var nose := MeshInstance3D.new()
+	var nc := CylinderMesh.new()
+	nc.top_radius = 0.0
+	nc.bottom_radius = 0.075
+	nc.height = 0.14
+	nose.mesh = nc
+	nose.material_override = _glow(col)
+	nose.position = Vector3(0, 0.2, 0)
+	root.add_child(nose)
+	for k in 4:
+		var fin := MeshInstance3D.new()
+		var fm := PrismMesh.new()
+		fm.size = Vector3(0.12, 0.12, 0.015)
+		fin.mesh = fm
+		fin.material_override = _glow(col)
+		var fa := TAU * k / 4.0
+		fin.position = Vector3(cos(fa) * 0.09, -0.12, sin(fa) * 0.09)
+		fin.rotation.y = -fa
+		root.add_child(fin)
+	return root
+
+
 ## A missile's blast: an orb round where it lands (on the bowl). A see-through
 ## ball; the bowl hides the half under it.
 func _orb(at: Vector2, radius: float, col: Color) -> MeshInstance3D:
@@ -780,11 +816,15 @@ func use(t, id: String, at: Vector2) -> void:
 
 func _bullet(t, at: Vector2, dir: Vector2, hit: float) -> void:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.22, 0.07, 0.07)
-	mi.mesh = bm
+	var cm := CapsuleMesh.new()  # a round slug, pointing the way it flies
+	cm.radius = 0.045
+	cm.height = 0.3
+	cm.radial_segments = 8
+	cm.rings = 2
+	mi.mesh = cm
 	mi.material_override = _glow(Color(1.0, 0.9, 0.5))
-	mi.rotation.y = -atan2(dir.y, dir.x)
+	mi.basis = Basis(Quaternion(Vector3.UP, Vector3(dir.x, 0, dir.y)))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena.add_child(mi)
 	mi.position = _at3(at) + Vector3(0, 0.6, 0)
 	bullets.append({"p": at, "v": dir * Data.GEAR.rifle.speed, "team": t.team, "hit": hit,
@@ -840,11 +880,7 @@ func _lob(t, at: Vector2) -> void:
 	if at.length() > Data.ARENA_R - 0.2:
 		at = at.normalized() * (Data.ARENA_R - 0.2)
 	var blast := Data.gear_val("missiles", "blast", t.lv("missiles"))
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.18, 0.18, 0.3)
-	mi.mesh = bm
-	mi.material_override = _glow(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
+	var mi := _missile(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
 	arena.add_child(mi)
 	var mark := _orb(at, blast, Color(1.0, 0.5, 0.2, 0.22) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.28))
 	var flight: float = Data.GEAR.missiles.flight if t.team == 0 else Data.GEAR.missiles.foe_flight
@@ -861,7 +897,10 @@ func _bombs_step(dt: float) -> void:
 		var k: float = clampf(b.t, 0.0, 1.0)
 		var at: Vector2 = b.from.lerp(b.to, k)
 		b.node.position = _at3(at) + Vector3(0, 0.6 + 4.0 * 3.0 * k * (1.0 - k), 0)
-		b.node.rotation.x = lerpf(-1.2, 1.2, k)
+		var across: Vector2 = (b.to - b.from) / b.flight
+		var heading := Vector3(across.x, 12.0 * (1.0 - 2.0 * k) / b.flight, across.y)  # nose along its arc
+		if heading.length() > 0.01:
+			b.node.basis = Basis(Quaternion(Vector3.UP, heading.normalized()))
 		b.mark.visible = b.t < 0.75 or int(Time.get_ticks_msec() / 70) % 2 == 0
 		if b.t < 1.0:
 			continue
@@ -907,25 +946,35 @@ func _drop_mine(t) -> void:
 		own[0].node.queue_free()
 		mines.erase(own[0])
 	var back: Vector2 = -t.v.normalized() if t.v.length() > 0.1 else Vector2.RIGHT
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.18
-	cm.bottom_radius = 0.22
-	cm.height = 0.1
-	mi.mesh = cm
+	var mi := MeshInstance3D.new()  # a low dome with a blinking light, studs round it
+	var dome := SphereMesh.new()
+	dome.radius = 0.22
+	dome.height = 0.12
+	dome.is_hemisphere = true
+	mi.mesh = dome
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.2, 0.2, 0.22)
+	m.albedo_color = Color(0.22, 0.22, 0.26)
+	m.metallic = 0.5
+	m.roughness = 0.35
 	mi.material_override = m
 	var blip := MeshInstance3D.new()
-	var bb := BoxMesh.new()
-	bb.size = Vector3(0.08, 0.05, 0.08)
-	blip.mesh = bb
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color(1.0, 0.2, 0.2)
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	blip.material_override = bm
-	blip.position = Vector3(0, 0.07, 0)
+	var bs := SphereMesh.new()
+	bs.radius = 0.045
+	bs.height = 0.09
+	blip.mesh = bs
+	blip.material_override = _glow(Color(1.0, 0.2, 0.2))
+	blip.position = Vector3(0, 0.12, 0)
 	mi.add_child(blip)
+	for k in 6:
+		var stud := MeshInstance3D.new()
+		var ss := SphereMesh.new()
+		ss.radius = 0.03
+		ss.height = 0.06
+		stud.mesh = ss
+		stud.material_override = m
+		var sa := TAU * k / 6.0
+		stud.position = Vector3(cos(sa) * 0.2, 0.02, sin(sa) * 0.2)
+		mi.add_child(stud)
 	var at: Vector2 = t.p + back * (t.radius() + 0.3)
 	if at.length() > Data.ARENA_R - 0.3:
 		at = at.normalized() * (Data.ARENA_R - 0.3)
@@ -1002,7 +1051,7 @@ func set_paint(key: String, value) -> void:
 	var keep_p: Vector2 = you.p
 	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.p = keep_p
-	you.spin = 60.0
+	you.spin = 22.0  # turning slowly: on show
 
 
 ## The next pattern along (step +1 / -1).
@@ -1126,7 +1175,7 @@ func _prefight_look() -> void:
 	_clear_fight()
 	you.setup(Data.player_look(stats, paint), gear, 0)
 	you.p = Vector2.ZERO
-	you.spin = 60.0
+	you.spin = 22.0  # turning slowly: on show
 
 
 ## Whether a shop offer can be bought (enough gold, and room for new gear).
@@ -1160,7 +1209,7 @@ func buy(i: int) -> void:
 	elif o.kind == "heart" and hearts >= Data.HEARTS:
 		o.sold = true
 	you.setup(Data.player_look(stats, paint), gear, 0)
-	you.spin = 60.0
+	you.spin = 22.0  # turning slowly: on show
 
 
 func leave_shop() -> void:
