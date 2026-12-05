@@ -33,6 +33,9 @@ var warn := {}  # theirs, a laser about to fire: {at: where it's aimed, time}
 var _tilt: Node3D  # leans as it wobbles
 var _body: Node3D  # turns with the spin
 var _angle := 0.0
+var _blur: MeshInstance3D  # a see-through ring over the spikes, stronger the faster it turns
+const TURN := 0.9  # how fast it's drawn turning for its spin (radians a second each)
+const TURN_MOST := 44.0
 var _wobble := 0.0
 var hover := 0.0  # held up over the bowl (before the launch, dropping in)
 var drop_v := 0.0
@@ -175,6 +178,20 @@ func _build(look: Dictionary) -> void:
 		lower.bottom_radius = 0.43
 		lower.height = 0.05
 		_add(lower, Vector3(0, ring_y - 0.06, 0), color2)
+	_blur = MeshInstance3D.new()
+	var bl := CylinderMesh.new()
+	bl.top_radius = 0.62
+	bl.bottom_radius = 0.62
+	bl.height = 0.16
+	_blur.mesh = bl
+	var blm := StandardMaterial3D.new()
+	blm.albedo_color = Color(color, 0.0)
+	blm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_blur.material_override = blm
+	_blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_blur.position = Vector3(0, ring_y, 0)
+	_tilt.add_child(_blur)
 	var cap := CylinderMesh.new()
 	cap.top_radius = 0.17
 	cap.bottom_radius = 0.19
@@ -341,7 +358,10 @@ func show_frame(dt: float) -> void:
 		_cast(_tilt, _casting)
 	if _push and is_inside_tree():
 		_push.global_position = global_position + Vector3(0, 0.3 * Data.TOP_SCALE * size, 0)
-	_angle += minf(spin * 0.45, 22.0) * dt
+	var turn := minf(spin * TURN, TURN_MOST)
+	_angle += turn * dt
+	var bm: StandardMaterial3D = _blur.material_override
+	bm.albedo_color.a = clampf((turn - 14.0) / 30.0, 0.0, 0.6)
 	_body.rotation.y = _angle
 	_wobble += dt * (4.0 + sf * 6.0)
 	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.3
