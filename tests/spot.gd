@@ -162,6 +162,13 @@ func _run() -> void:
 	g._bombs_step(Data.GEAR.missiles.flight * 0.6)
 	check(g.bombs.is_empty() and g.foes[0].spin < fs - 5.0 and g.foes[0].v.x > 0.0, "  it lands: they lose spin, thrown out")
 	check(g.you.spin < ys and g.you.v.x < 0.0, "  ...and your own top, in the blast too")
+	# the circles on the bowl follow its curve (never under its surface), even by the rim
+	var low := INF
+	for c in [Vector2.ZERO, Vector2(4.5, 0), Vector2(0, -5.6)]:
+		var faces: PackedVector3Array = g._area_mesh(c, 1.7).get_faces()
+		for q in faces:
+			low = minf(low, q.y - Data.bowl_height(Vector2(q.x, q.z).length()))
+	check(low > 0.0, "a missile's circle lies on the bowl, not cutting into it", "%.3f above" % low)
 	# theirs fire by themselves: a laser warns first
 	g.gear = {}
 	g.stage = 6

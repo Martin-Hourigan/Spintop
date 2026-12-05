@@ -325,17 +325,8 @@ func _drops(dt: float) -> bool:
 
 ## A ring of dust spreading out from a point.
 func _dust(at: Vector2, size: float) -> void:
-	var ring := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.04
-	ring.mesh = cm
-	ring.material_override = _glow(Color(0.95, 0.92, 0.85, 0.5))
-	ring.position = _at3(at) + Vector3(0, 0.06, 0)
-	ring.scale = Vector3(size * 0.3, 1, size * 0.3)
-	arena.add_child(ring)
-	flashes.append({"node": ring, "life": 0.35, "full": 0.35, "grow": true, "size": size})
+	var ring := _area(at, size * 0.3, Color(0.95, 0.92, 0.85, 0.5))
+	flashes.append({"node": ring, "life": 0.35, "full": 0.35, "grow": true, "size": size, "at": at})
 
 
 func _launch_top(t, angle: float, pw: float, perf: bool) -> void:
@@ -624,12 +615,54 @@ func _glow(c: Color) -> StandardMaterial3D:
 
 
 ## A box mesh stretched from a to b (on the bowl), at a height.
+## From h over the bowl at a to h over it at b (the bowl curves up, so the
+## straight line between stays above it).
 func _place_beam(mi: MeshInstance3D, a: Vector2, b: Vector2, h: float) -> void:
-	var mid := (a + b) * 0.5
-	mi.position = _at3(mid) + Vector3(0, h, 0)
-	mi.scale = Vector3(maxf(0.01, a.distance_to(b)), 1, 1)
-	var d := b - a
-	mi.rotation = Vector3(0, -atan2(d.y, d.x), 0)
+	var a3 := _at3(a) + Vector3(0, h, 0)
+	var b3 := _at3(b) + Vector3(0, h, 0)
+	var d := b3 - a3
+	if d.length() < 0.01:
+		return
+	var x := d.normalized()
+	var z := x.cross(Vector3.UP).normalized()
+	var y := z.cross(x)
+	mi.transform = Transform3D(Basis(x * d.length(), y, z), (a3 + b3) * 0.5)
+
+
+## A flat patch on the bowl's surface (following its curve, not cutting into
+## it): a disc round a point, out to a radius (clipped at the rim).
+func _area_mesh(center: Vector2, radius: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 5
+	var segs := 36
+	var pt := func(r: float, a: float) -> Vector3:
+		var q: Vector2 = center + Vector2(cos(a), sin(a)) * r
+		if q.length() > Data.ARENA_R - 0.05:
+			q = q.normalized() * (Data.ARENA_R - 0.05)
+		return Vector3(q.x, Data.bowl_height(q.length()) + 0.05, q.y)
+	for i in rings:
+		for j in segs:
+			var r0 := radius * i / rings
+			var r1 := radius * (i + 1) / rings
+			var a0 := TAU * j / segs
+			var a1 := TAU * (j + 1) / segs
+			var q := [pt.call(r0, a0), pt.call(r1, a0), pt.call(r1, a1), pt.call(r0, a1)]
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(q[k])
+	return st.commit()
+
+
+func _area(center: Vector2, radius: float, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _area_mesh(center, radius)
+	var m := _glow(col)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena.add_child(mi)
+	return mi
 
 
 ## From a, along d, to the rim.
@@ -787,15 +820,7 @@ func _lob(t, at: Vector2) -> void:
 	mi.mesh = bm
 	mi.material_override = _glow(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
 	arena.add_child(mi)
-	var mark := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = blast
-	cm.bottom_radius = blast
-	cm.height = 0.02
-	mark.mesh = cm
-	mark.material_override = _glow(Color(1.0, 0.5, 0.2, 0.3) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.35))
-	mark.position = _at3(at) + Vector3(0, 0.05, 0)
-	arena.add_child(mark)
+	var mark := _area(at, blast, Color(1.0, 0.5, 0.2, 0.3) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.35))
 	var flight: float = Data.GEAR.missiles.flight if t.team == 0 else Data.GEAR.missiles.foe_flight
 	bombs.append({"from": t.p, "to": at, "t": 0.0, "flight": flight, "team": t.team,
 		"hit": Data.gear_val("missiles", "hit", t.lv("missiles")), "blast": blast, "node": mi, "mark": mark, "gone": false})
@@ -823,17 +848,8 @@ func _bombs_step(dt: float) -> void:
 				var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
 				o.v += away * Data.GEAR.missiles.push / o.mass
 		arena.sparks(_at3(b.to), 6.0)
-		var ring := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 1.0
-		cm.bottom_radius = 1.0
-		cm.height = 0.05
-		ring.mesh = cm
-		ring.material_override = _glow(Color(1.0, 0.75, 0.3, 0.6))
-		ring.position = _at3(b.to) + Vector3(0, 0.1, 0)
-		ring.scale = Vector3(b.blast * 0.3, 1, b.blast * 0.3)
-		arena.add_child(ring)
-		flashes.append({"node": ring, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast})
+		var ring := _area(b.to, b.blast * 0.3, Color(1.0, 0.75, 0.3, 0.6))
+		flashes.append({"node": ring, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast, "at": b.to})
 		_shake = 0.2
 		b.gone = true
 		b.node.queue_free()
@@ -847,8 +863,7 @@ func _flashes_step(dt: float) -> void:
 		f.life -= dt
 		var k: float = 1.0 - f.life / f.full
 		if f.grow:
-			var r: float = lerpf(0.3, 1.0, k) * f.size
-			f.node.scale = Vector3(r, 1, r)
+			f.node.mesh = _area_mesh(f.at, lerpf(0.3, 1.0, clampf(k, 0.0, 1.0)) * f.size)
 		var m: StandardMaterial3D = f.node.material_override
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color.a = clampf(1.0 - k, 0.0, 1.0)
@@ -885,7 +900,8 @@ func _drop_mine(t) -> void:
 	var at: Vector2 = t.p + back * (t.radius() + 0.3)
 	if at.length() > Data.ARENA_R - 0.3:
 		at = at.normalized() * (Data.ARENA_R - 0.3)
-	mi.position = _at3(at) + Vector3(0, 0.05, 0)
+	var up := Vector3(-2.0 * Data.BOWL_K * at.x, 1.0, -2.0 * Data.BOWL_K * at.y).normalized()  # lying on the slope
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), _at3(at) + up * 0.05)
 	arena.add_child(mi)
 	mines.append({"p": at, "team": t.team, "owner": t, "arm": 0.8, "hit": Data.gear_val("mines", "hit", t.lv("mines")),
 		"push": Data.GEAR.mines.push, "node": mi, "gone": false})

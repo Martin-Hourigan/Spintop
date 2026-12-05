@@ -42,7 +42,7 @@ const HEARTS := 3
 ## starts each fight empty and charges up; levels 1-3 (rewards, the shop).
 ## Your aimed gear charges up and waits; tap it when it's ready, then where.
 ## While you pick, time runs at SLOW.
-const DASH := {"speed": [3.8, 5.0, 6.2], "spin": 4.0, "charge": [8.0, 7.0, 6.0]}
+const DASH := {"speed": [3.8, 5.0, 6.2], "spin": 4.0, "charge": [5.0, 4.2, 3.4]}
 const DASH_MAX := 3
 const SLOW := 0.15
 const FOE_CHARGE := 1.35  # their aimed gear charges this much slower than yours
