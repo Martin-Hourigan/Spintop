@@ -329,7 +329,7 @@ func _run() -> void:
 	check(g.mode == "prefight" and g.stage == 2, "  tap: the same fight again")
 	g.hearts = 1
 	_launch()
-	g.you.spin = 0.01
+	g._hurt(g.you, 999.0)
 	g.step(1.0 / 60.0)
 	g.end_wait = 0.0
 	g.tap()

@@ -12,6 +12,7 @@ const OUT_SPEED := 1.8
 const TOP_R := 0.7  # a top's radius at scale 1
 const TOP_SCALE := 1.3  # the model, bigger than its parts are built
 const SPEED_DRAIN := 0.25  # spin lost a second for each m/s it moves
+const SPIN_LOSS := 0.0  # spin lost over time, x the above (0: none - only hits take spin)
 const AIR := 0.6  # every top slows by this much (a second) besides its tip's grip
 const GRIP := 1.0
 
@@ -269,3 +270,53 @@ const PRICES := {"gear": 14, "upgrade": 10, "stat": 9, "slot": 15, "heart": 8}
 ## The bowl's height at r from its middle.
 static func bowl_height(r: float) -> float:
 	return BOWL_K * minf(r, ARENA_R) * minf(r, ARENA_R)
+
+
+# ── SWARM: steer your top through waves of tops ──────────────────────────────
+## You steer (drag: a stick); spin is your health (only hits take it). Your
+## gear fires by itself. Tops come at you in waves; knock them down or into
+## the pits for experience and a little spin back. Level up: pick one of
+## three - new gear, gear up a level, or a stacking boost. At BOSS_AT the
+## boss comes; beat it and you've won.
+const SWARM := {
+	"spin": 80.0,  # your most spin (your health) to start
+	"steer": 7.0,  # how hard you steer (m/s a second)
+	"stick": 26.0,  # px of drag for full steer
+	"charge": 0.45,  # your gear's charge times, x this (it fires a lot)
+	"slots": 4,  # gear at most
+	"pit": 0.35,  # falling in a pit costs this much of your most spin (you're dropped back in)
+	"boss_at": 300.0,
+	"most": 36,  # tops at most at once
+	"slope": 0.4,  # how hard the hills pull the tops (x gravity)
+	"xp": [4, 3],  # experience for level 2, then this much more each level
+}
+## Their tops: look, how fast they come at you (chase), experience for one.
+const SWARM_FOES := {
+	"mini": {"name": "MINI", "mass": 0.45, "drain": 0.0, "spin": 16.0, "drive": 0.0, "scale": 0.6, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}, "chase": 3.2, "xp": 1},
+	"brute": {"name": "BRUTE", "mass": 1.3, "drain": 0.0, "spin": 45.0, "drive": 0.0, "scale": 1.05, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "style": "round", "gear": {}, "chase": 2.4, "xp": 4},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 0.0, "spin": 30.0, "drive": 0.0, "scale": 0.9, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rifle": 1}, "chase": 2.0, "xp": 5},
+	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 0.0, "spin": 35.0, "drive": 0.0, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "style": "round", "gear": {"missiles": 1}, "chase": 1.8, "xp": 6},
+	"raz": {"name": "RAZ", "mass": 2.6, "drain": 0.0, "spin": 320.0, "drive": 0.0, "scale": 1.6, "color": Color(0.85, 0.25, 0.25), "spikes": 7, "style": "hook", "gear": {"missiles": 2, "laser": 1}, "chase": 2.6, "xp": 0},
+}
+## When each comes: from (seconds in), one every (seconds) - minis come in
+## more at once as time goes on.
+const SWARM_WAVES := {
+	"mini": [0.0, 1.3],
+	"brute": [50.0, 14.0],
+	"gunner": [100.0, 18.0],
+	"bomber": [160.0, 22.0],
+}
+## What you can start with (your first gear).
+const SWARM_STARTS := ["rifle", "laser", "missiles", "blades"]
+## Boosts that stack (up to 5 each): what each one adds.
+const SWARM_BOOSTS := {
+	"power": {"name": "POWER", "line": "HITS HARDER", "each": 0.15, "show": "+%d%% HITS"},
+	"heavy": {"name": "HEAVY", "line": "HEAVIER: KNOCKS HARDER", "each": 0.15, "show": "+%d%% WEIGHT"},
+	"speed": {"name": "SPEED", "line": "STEERS FASTER", "each": 0.12, "show": "+%d%% STEER"},
+	"spin": {"name": "MAX SPIN", "line": "MORE SPIN (HEALTH)", "each": 15.0, "show": "+%d SPIN"},
+	"quick": {"name": "QUICK", "line": "GEAR READY SOONER", "each": 0.1, "show": "-%d%% CHARGE"},
+	"leech": {"name": "LEECH", "line": "SPIN BACK FOR EACH KNOCKOUT", "each": 1.0, "show": "+%d PER KO"},
+}
+const BOOST_MAX := 5
+## What gear does, said for SWARM where it differs.
+const SWARM_LINES := {"laser": "A BEAM. HITS ALL IN ITS LINE", "missiles": "LOBBED. BLASTS AN AREA"}

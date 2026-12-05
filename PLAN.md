@@ -101,6 +101,37 @@ with a fixed, nearly isometric camera.
   MATERIAL 1, +1 a level (17 at 8; everything at most is 19). A + with no
   points left does nothing; the material row flashes red.
 
+## Martin, 2026-12-06 (two modes)
+- A second mode in this game (not a new game): a survive-the-waves one (not
+  named after the game it's like). Movement; a varied arena with dips and
+  valleys, angular so you can see what's down; all gear fires by itself on
+  timers; stacking upgrades; different starting gear. Do it first.
+- No spin lost over time (it just petered out). Multi-top fights: everyone
+  evenly spaced. Weight placement off the workshop (fixed for now).
+- Later, the ladder simplified: maybe no weapons on the top - little
+  passives instead, no aiming pause, it plays by itself.
+
+## Built (after v0.12, not released) - MY CALLS
+- Both modes: no spin lost over time (only hits); ladder tops launch evenly
+  round the rim.
+- SWARM (menu button): an arena 36 x 36 of flat triangles (2 m squares),
+  14 random hills and dips, rising to red walls, flat in the middle, coloured
+  by height in bands (deep blue, green-grey, sand), 4 pits (fall in: gone;
+  you: -35% of your most spin, dropped back in the middle). Hills pull at
+  0.4 x gravity. The camera follows you.
+- Drag anywhere to steer (a stick, 26 px for full: 7 m/s a second); you
+  start with 80 spin = your health, no loss over time; +1 back a knockout.
+- Pick your first gear: rifle, laser, missiles or blades. All gear fires by
+  itself at the nearest (charging at 0.45 x the ladder's times); your
+  missiles don't hurt you here; lasers go 9 m. Up to 4 gear.
+- Waves drop in 9-12 m from you: minis from the start (every 1.3 s, more at
+  once as time goes), brutes from 0:50, gunners (rifle) 1:40, bombers
+  (missiles) 2:40; at most 36. RAZ the boss at 5:00: beat it to win.
+- Experience: mini 1, brute 4, gunner 5, bomber 6; level 2 at 4, +3 a level.
+  Level up: 3 of - new gear, gear up a level (to 3), boosts that stack to 5:
+  POWER +15% hits, HEAVY +15% weight, SPEED +12% steer, MAX SPIN +15,
+  QUICK -10% charge, LEECH +1 spin a knockout.
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

@@ -30,6 +30,7 @@ var steady := 1.0  # how much it's thrown by hits (weight at the centre: less)
 var charge := {}  # aimed gear and DASH -> seconds till ready (0: ready)
 var mine_wait := 1.5
 var dash_lv := 1  # yours: DASH's level
+var charge_scale := 1.0  # its aimed gear's charge times, x this
 var aim_wait := 0.0  # theirs: a moment between seeing a shot ready and taking it
 var warn := {}  # theirs, a laser about to fire: {at: where it's aimed, time}
 
@@ -43,6 +44,8 @@ var _wobble := 0.0
 var hover := 0.0  # held up over the bowl (before the launch, dropping in)
 var drop_v := 0.0
 var drop_wait := 0.0
+var ground = null  # what it spins on (height / slope / normal at a point); none: the bowl
+var slope_pull := 1.0  # how hard slopes pull it (x gravity)
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
 var _casting := true  # the sun's shadow on (off while it's up: the one under it shows where it lands)
 var _rb: RigidBody3D  # stopped / knocked out: the body physics moves
@@ -377,7 +380,7 @@ func step(dt: float) -> void:
 	if state != "spinning":
 		return
 	var sf := spin / max_spin
-	var acc := -p * (2.0 * Data.BOWL_K * Data.GRAVITY)
+	var acc: Vector2 = -slope_at(p) * Data.GRAVITY * slope_pull
 	if v.length() > 0.05:
 		acc += v.normalized() * drive * sf
 	elif p.length() > 0.01:
@@ -387,16 +390,38 @@ func step(dt: float) -> void:
 	v += acc * dt
 	v *= exp(-(Data.GRIP * 0.8 + Data.AIR) * dt)
 	p += v * dt
-	spin -= (drain + v.length() * Data.SPEED_DRAIN) * dt
+	spin -= (drain + v.length() * Data.SPEED_DRAIN) * Data.SPIN_LOSS * dt
 	if spin <= 0.0:
 		topple()
+
+
+## The ground under a point: its height, its slope (rise a metre, x/z), its normal.
+func height_at(q: Vector2) -> float:
+	return ground.height(q) if ground else Data.bowl_height(q.length())
+
+
+func slope_at(q: Vector2) -> Vector2:
+	return ground.slope(q) if ground else q * (2.0 * Data.BOWL_K)
+
+
+func normal_at(q: Vector2) -> Vector3:
+	var s := slope_at(q)
+	return Vector3(-s.x, 1.0, -s.y).normalized()
+
+
+## Dropped into a pit: falls in (physics from here).
+func fall_in() -> void:
+	if state != "spinning":
+		return
+	state = "out"
+	_become_body(Vector3(v.x, 0, v.y) * 0.6, Vector3(randf_range(-3, 3), minf(spin * 0.45, 20.0), randf_range(-3, 3)))
 
 
 ## How long its aimed gear (or DASH) takes to charge.
 func charge_time(id: String) -> float:
 	if id == "dash":
 		return Data.DASH.charge[dash_lv - 1]
-	return Data.gear_val(id, "charge", lv(id)) * (Data.FOE_CHARGE if team == 1 else 1.0)
+	return Data.gear_val(id, "charge", lv(id)) * (Data.FOE_CHARGE if team == 1 else 1.0) * charge_scale
 
 
 ## Its aimed gear and DASH charging (theirs too).
@@ -416,12 +441,12 @@ func show_frame(dt: float) -> void:
 			_rb.freeze = true
 		return
 	var sf := spin / max_spin
-	position = Vector3(p.x, Data.bowl_height(p.length()) + hover, p.y)
+	position = Vector3(p.x, height_at(p) + hover, p.y)
 	_shadow.visible = hover > 0.05
 	if _shadow.visible:  # on the bowl under it, bigger the closer it gets
 		_shadow.position = Vector3(0, -hover + 0.06, 0)
 		var k := clampf(1.0 - hover / (Data.HOVER * 3.0), 0.65, 1.0)
-		var n := Vector3(-2.0 * Data.BOWL_K * p.x, 1.0, -2.0 * Data.BOWL_K * p.y).normalized()  # the bowl's slope there
+		var n := normal_at(p)  # the slope there
 		_shadow.basis = Basis(Quaternion(Vector3.UP, n)).scaled(Vector3(k, 1, k))
 	if _casting != (hover <= 0.05):
 		_casting = hover <= 0.05

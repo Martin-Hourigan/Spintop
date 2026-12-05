@@ -55,6 +55,7 @@ var aiming := ""  # what you're aiming: dash or a gear ("": nothing)
 var aim_at := Vector2.ZERO  # where (on the bowl)
 var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
+var blast_hits_own := true  # a missile's blast hits its own side too
 var _pair_wait := {}  # two tops just clashed: a moment before they can again
 var _shake := 0.0
 
@@ -203,7 +204,7 @@ func _make_foe(id: String):
 func _place_foes(across: float) -> void:
 	var n := foes.size()
 	for i in n:
-		var a := across + (i - (n - 1) * 0.5) * 0.55
+		var a := across - PI + TAU * (i + 1) / (n + 1)  # evenly round the rim (you're at across - PI)
 		foes[i].p = Vector2(cos(a), sin(a)) * (Data.ARENA_R - 1.0)
 		foes[i].spin = 40.0
 		foes[i].state = "idle"
@@ -293,7 +294,7 @@ func launch() -> void:
 	_launch_top(you, aim, power, perfect)
 	var n := foes.size()
 	for i in n:
-		var a := aim + PI + (i - (n - 1) * 0.5) * 0.55
+		var a := aim + TAU * (i + 1) / (n + 1)
 		_launch_top(foes[i], a, randf_range(0.5, 0.95), false)
 	for t in tops():  # they drop in
 		t.state = "dropping"
@@ -516,7 +517,28 @@ func _hurt(t, amount: float) -> void:
 
 
 func _at3(p: Vector2) -> Vector3:
-	return Vector3(p.x, Data.bowl_height(p.length()), p.y)
+	return Vector3(p.x, you.height_at(p), p.y)
+
+
+## Where a laser from a, along d, stops (the rim).
+func _beam_end(a: Vector2, d: Vector2) -> Vector2:
+	return _to_rim(a, d)
+
+
+## Whether a point's well outside the arena (shots there are gone).
+func _outside(q: Vector2) -> bool:
+	return q.length() > Data.ARENA_R + 1.0
+
+
+## A point kept inside the arena (`by` in from its edge).
+func _keep_in(at: Vector2, by: float) -> Vector2:
+	if at.length() > Data.ARENA_R - by:
+		at = at.normalized() * (Data.ARENA_R - by)
+	return at
+
+
+func _blast_of(t) -> float:
+	return Data.gear_val("missiles", "blast", t.lv("missiles"))
 
 
 func _enemies_of(team: int) -> Array:
@@ -600,7 +622,7 @@ func _show_warn(t) -> void:
 		arena.add_child(mi)
 		t.warn.node = mi
 	var a: Vector2 = t.p
-	var b: Vector2 = _to_rim(a, t.warn.dir)
+	var b: Vector2 = _beam_end(a, t.warn.dir)
 	_place_beam(t.warn.node, a, b, 0.9 * t.size)
 	t.warn.node.visible = int(Time.get_ticks_msec() / 80) % 2 == 0
 
@@ -644,9 +666,8 @@ func _area_mesh(center: Vector2, radius: float) -> ArrayMesh:
 	var segs := 36
 	var pt := func(r: float, a: float) -> Vector3:
 		var q: Vector2 = center + Vector2(cos(a), sin(a)) * r
-		if q.length() > Data.ARENA_R - 0.05:
-			q = q.normalized() * (Data.ARENA_R - 0.05)
-		return Vector3(q.x, Data.bowl_height(q.length()) + 0.05, q.y)
+		q = _keep_in(q, 0.05)
+		return Vector3(q.x, you.height_at(q) + 0.05, q.y)
 	for i in rings:
 		for j in segs:
 			var r0 := radius * i / rings
@@ -850,7 +871,7 @@ func _bullets_step(dt: float) -> void:
 				arena.sparks(_at3(b.p), 0.8)
 				b.life = 0.0
 				break
-		if b.p.length() > Data.ARENA_R + 1.0:
+		if _outside(b.p):
 			b.life = 0.0
 		if b.life <= 0.0:
 			b.node.queue_free()
@@ -861,7 +882,7 @@ func _bullets_step(dt: float) -> void:
 ## it loses spin and is pushed along it.
 func _laser(t, dir: Vector2) -> void:
 	var a: Vector2 = t.p + dir * Data.TOP_R * t.size
-	var b := _to_rim(t.p, dir)
+	var b := _beam_end(t.p, dir)
 	var hit := Data.gear_val("laser", "hit", t.lv("laser"))
 	for o in tops():
 		if o.team != t.team and o.spinning() and _seg_dist(o.p, a, b) < o.radius() + Data.GEAR.laser.width * 0.5:
@@ -883,9 +904,8 @@ func _laser(t, dir: Vector2) -> void:
 ## A missile lobbed: up and down onto a spot (a circle shows where), then it
 ## blows up.
 func _lob(t, at: Vector2) -> void:
-	if at.length() > Data.ARENA_R - 0.2:
-		at = at.normalized() * (Data.ARENA_R - 0.2)
-	var blast := Data.gear_val("missiles", "blast", t.lv("missiles"))
+	at = _keep_in(at, 0.2)
+	var blast: float = _blast_of(t)
 	var mi := _missile(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
 	arena.add_child(mi)
 	var mark := _orb(at, blast, Color(1.0, 0.5, 0.2, 0.22) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.28))
@@ -914,7 +934,7 @@ func _bombs_step(dt: float) -> void:
 			if not o.spinning():
 				continue
 			var d: Vector2 = o.p - b.to
-			if in_blast(o, b.to, b.blast):
+			if (o.team != b.team or blast_hits_own) and in_blast(o, b.to, b.blast):
 				_hurt(o, b.hit)
 				var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
 				o.v += away * Data.GEAR.missiles.push / o.mass
@@ -982,9 +1002,8 @@ func _drop_mine(t) -> void:
 		stud.position = Vector3(cos(sa) * 0.2, 0.02, sin(sa) * 0.2)
 		mi.add_child(stud)
 	var at: Vector2 = t.p + back * (t.radius() + 0.3)
-	if at.length() > Data.ARENA_R - 0.3:
-		at = at.normalized() * (Data.ARENA_R - 0.3)
-	var up := Vector3(-2.0 * Data.BOWL_K * at.x, 1.0, -2.0 * Data.BOWL_K * at.y).normalized()  # lying on the slope
+	at = _keep_in(at, 0.3)
+	var up: Vector3 = you.normal_at(at)  # lying on the slope
 	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), _at3(at) + up * 0.05)
 	arena.add_child(mi)
 	mines.append({"p": at, "team": t.team, "owner": t, "arm": 0.8, "hit": Data.gear_val("mines", "hit", t.lv("mines")),
