@@ -654,6 +654,32 @@ func _area_mesh(center: Vector2, radius: float) -> ArrayMesh:
 	return st.commit()
 
 
+## A missile's blast: an orb round where it lands (on the bowl). A see-through
+## ball; the bowl hides the half under it.
+func _orb(at: Vector2, radius: float, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	mi.mesh = sm
+	var m := _glow(col)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = _at3(at)
+	arena.add_child(mi)
+	return mi
+
+
+## Whether a top's inside a blast orb round a point on the bowl (from the
+## middle of its body, so height counts).
+func in_blast(o, at: Vector2, radius: float) -> bool:
+	var body := _at3(o.p) + Vector3(0, 0.35 * Data.TOP_SCALE * o.size, 0)
+	return body.distance_to(_at3(at)) < radius + o.radius() * 0.5
+
+
 func _area(center: Vector2, radius: float, col: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _area_mesh(center, radius)
@@ -820,7 +846,7 @@ func _lob(t, at: Vector2) -> void:
 	mi.mesh = bm
 	mi.material_override = _glow(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
 	arena.add_child(mi)
-	var mark := _area(at, blast, Color(1.0, 0.5, 0.2, 0.3) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.35))
+	var mark := _orb(at, blast, Color(1.0, 0.5, 0.2, 0.22) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.28))
 	var flight: float = Data.GEAR.missiles.flight if t.team == 0 else Data.GEAR.missiles.foe_flight
 	bombs.append({"from": t.p, "to": at, "t": 0.0, "flight": flight, "team": t.team,
 		"hit": Data.gear_val("missiles", "hit", t.lv("missiles")), "blast": blast, "node": mi, "mark": mark, "gone": false})
@@ -843,13 +869,14 @@ func _bombs_step(dt: float) -> void:
 			if not o.spinning():
 				continue
 			var d: Vector2 = o.p - b.to
-			if d.length() < b.blast + o.radius() * 0.5:
+			if in_blast(o, b.to, b.blast):
 				_hurt(o, b.hit)
 				var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
 				o.v += away * Data.GEAR.missiles.push / o.mass
 		arena.sparks(_at3(b.to), 6.0)
-		var ring := _area(b.to, b.blast * 0.3, Color(1.0, 0.75, 0.3, 0.6))
-		flashes.append({"node": ring, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast, "at": b.to})
+		var ball := _orb(b.to, b.blast, Color(1.0, 0.75, 0.3, 0.6))
+		ball.scale = Vector3.ONE * 0.3
+		flashes.append({"node": ball, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast, "orb": true})
 		_shake = 0.2
 		b.gone = true
 		b.node.queue_free()
@@ -862,7 +889,9 @@ func _flashes_step(dt: float) -> void:
 	for f in flashes:
 		f.life -= dt
 		var k: float = 1.0 - f.life / f.full
-		if f.grow:
+		if f.grow and f.get("orb", false):
+			f.node.scale = Vector3.ONE * lerpf(0.3, 1.0, clampf(k, 0.0, 1.0))
+		elif f.grow:
 			f.node.mesh = _area_mesh(f.at, lerpf(0.3, 1.0, clampf(k, 0.0, 1.0)) * f.size)
 		var m: StandardMaterial3D = f.node.material_override
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

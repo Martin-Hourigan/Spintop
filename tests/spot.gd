@@ -162,6 +162,17 @@ func _run() -> void:
 	g._bombs_step(Data.GEAR.missiles.flight * 0.6)
 	check(g.bombs.is_empty() and g.foes[0].spin < fs - 5.0 and g.foes[0].v.x > 0.0, "  it lands: they lose spin, thrown out")
 	check(g.you.spin < ys and g.you.v.x < 0.0, "  ...and your own top, in the blast too")
+	var blast: float = Data.gear_val("missiles", "blast", 1)
+	g.foes[0].p = Vector2(0, 0)
+	check(g.in_blast(g.foes[0], Vector2(0, 0), blast), "  the blast's an orb: right on it, hit")
+	g.foes[0].p = Vector2(blast + g.foes[0].radius() * 0.5 - 0.15, 0)
+	check(g.in_blast(g.foes[0], Vector2(0, 0), blast), "  near its edge on the flat, hit")
+	var reach: float = blast + g.foes[0].radius() * 0.5 - 0.05  # just inside it, measured flat
+	g.foes[0].p = Vector2(4.0 + reach, 0)  # that far up the slope from a blast at 4 out
+	var uphill: bool = g.in_blast(g.foes[0], Vector2(4.0, 0), blast)
+	g.foes[0].p = Vector2(4.0 - reach, 0)  # ...and that far down it
+	var downhill: bool = g.in_blast(g.foes[0], Vector2(4.0, 0), blast)
+	check(not uphill and downhill, "  on the slope: the orb reaches less far uphill than down (height counts)")
 	# the circles on the bowl follow its curve (never under its surface), even by the rim
 	var low := INF
 	for c in [Vector2.ZERO, Vector2(4.5, 0), Vector2(0, -5.6)]:

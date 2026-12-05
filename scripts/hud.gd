@@ -473,10 +473,11 @@ func _draw_aim() -> void:
 	match game.aiming:
 		"missiles":
 			var blast := Data.gear_val("missiles", "blast", game.gear.missiles)
-			var pts := PackedVector2Array()
-			for k in 33:
-				pts.append(sp.call(to + Vector2(cos(TAU * k / 32.0), sin(TAU * k / 32.0)) * blast))
-			draw_polyline(pts, col, 1.5)
+			var c3 := Vector3(to.x, Data.bowl_height(to.length()), to.y)
+			var c: Vector2 = cam.unproject_position(c3)
+			var r: float = c.distance_to(cam.unproject_position(c3 + cam.global_basis.x * blast))  # the orb, as it looks
+			draw_arc(c, r, 0.0, TAU, 40, col, 1.5)
+			draw_circle(c, r, Color(col, 0.12))
 			_dashed(sp.call(from), sp.call(to), col)
 		"laser":
 			var d := (to - from).normalized()
