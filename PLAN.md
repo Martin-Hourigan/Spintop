@@ -54,6 +54,18 @@ with a fixed, nearly isometric camera.
   rather than just stopping.
 - Change colours and patterns on the top; an icon in the middle.
 
+## Martin, 2026-12-05 (the launch)
+- The launch should be the exciting part: the top dropped in, not already
+  spinning in the bowl. No launcher / rip cord device - it just drops in.
+
+## Built (after v0.8, not released) - MY CALLS
+- AIM and POWER: every top hovers 4 up over where it'll land, a shadow on
+  the bowl straight under it (the sun's shadow off while it's up). Yours
+  spins faster as the power meter rises.
+- The launch tap: they drop in (yours first, theirs up to 0.18 s after),
+  land with sparks and a ring of dust (a shake for yours), then race off at
+  their launch speed. The fight's clock and win/lose start once all are down.
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

@@ -23,6 +23,11 @@ const PERFECT := [0.84, 0.96]
 const PERFECT_SPIN := 12.0
 const LAUNCH_SPEED := [1.2, 3.6]  # m/s along the rim
 const WEAKEST := 0.55  # the weakest pull spins it this much of its most
+## Before the launch the tops hover this high over where they'll land (a
+## shadow under each); launched, they drop in (falling DROP_G) and race off.
+const HOVER := 4.0
+const DROP_G := 16.0
+const DROP_STAGGER := 0.18  # theirs drop up to this much after yours
 
 ## A fight ends when your top's out or stopped (you lose a heart) or all
 ## theirs are (you win). Past FIGHT_TIME: whoever's spinning faster.

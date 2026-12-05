@@ -34,6 +34,11 @@ var _tilt: Node3D  # leans as it wobbles
 var _body: Node3D  # turns with the spin
 var _angle := 0.0
 var _wobble := 0.0
+var hover := 0.0  # held up over the bowl (before the launch, dropping in)
+var drop_v := 0.0
+var drop_wait := 0.0
+var _shadow: MeshInstance3D  # straight under it while it's up in the air
+var _casting := true  # the sun's shadow on (off while it's up: the one under it shows where it lands)
 var _rb: RigidBody3D  # stopped / knocked out: the body physics moves
 var _push: AnimatableBody3D  # spinning: shoves the fallen tops
 const WORLD_LAYER := 1
@@ -79,6 +84,8 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	state = "idle"
 	spin = 0.0
 	v = Vector2.ZERO
+	hover = 0.0
+	_casting = true
 	visible = true
 
 
@@ -89,6 +96,19 @@ func _build(look: Dictionary) -> void:
 	for c in get_children():
 		c.free()
 	_rb = null
+	_shadow = MeshInstance3D.new()
+	var sh := CylinderMesh.new()
+	sh.top_radius = Data.TOP_R * size * 0.9
+	sh.bottom_radius = Data.TOP_R * size * 0.9
+	sh.height = 0.01
+	_shadow.mesh = sh
+	var shm := StandardMaterial3D.new()
+	shm.albedo_color = Color(0, 0, 0, 0.45)
+	shm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow.material_override = shm
+	_shadow.visible = false
+	add_child(_shadow)
 	_push = AnimatableBody3D.new()
 	_push.top_level = true
 	_push.collision_layer = PUSH_LAYER
@@ -227,6 +247,13 @@ func _build(look: Dictionary) -> void:
 		_add(light, Vector3(0.22, ring_y + 0.23, -0.24), Color(1.0, 0.2, 0.2))
 
 
+func _cast(n: Node, on: bool) -> void:
+	if n is GeometryInstance3D:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_cast(c, on)
+
+
 ## An icon's picture as a see-through material.
 static func icon_material(icon: String, ink: Color) -> StandardMaterial3D:
 	var rows: Array = Data.ICONS[icon]
@@ -302,14 +329,23 @@ func show_frame(dt: float) -> void:
 			_rb.freeze = true
 		return
 	var sf := spin / max_spin
-	position = Vector3(p.x, Data.bowl_height(p.length()), p.y)
+	position = Vector3(p.x, Data.bowl_height(p.length()) + hover, p.y)
+	_shadow.visible = hover > 0.05
+	if _shadow.visible:  # on the bowl under it, bigger the closer it gets
+		_shadow.position = Vector3(0, -hover + 0.06, 0)
+		var k := clampf(1.0 - hover / (Data.HOVER * 3.0), 0.65, 1.0)
+		var n := Vector3(-2.0 * Data.BOWL_K * p.x, 1.0, -2.0 * Data.BOWL_K * p.y).normalized()  # the bowl's slope there
+		_shadow.basis = Basis(Quaternion(Vector3.UP, n)).scaled(Vector3(k, 1, k))
+	if _casting != (hover <= 0.05):
+		_casting = hover <= 0.05
+		_cast(_tilt, _casting)
 	if _push and is_inside_tree():
 		_push.global_position = global_position + Vector3(0, 0.3 * Data.TOP_SCALE * size, 0)
 	_angle += minf(spin * 0.45, 22.0) * dt
 	_body.rotation.y = _angle
 	_wobble += dt * (4.0 + sf * 6.0)
 	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.3
-	if state == "idle":
+	if state == "idle" or state == "dropping":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
 

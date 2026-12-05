@@ -31,6 +31,15 @@ func _launch() -> void:
 	g.tap()
 	g.power = 0.9
 	g.tap()
+	_land()
+
+
+## Every top dropping in: down now.
+func _land() -> void:
+	for t in g.tops():
+		if t.state == "dropping":
+			t.hover = 0.0
+			t.state = "spinning"
 
 
 func _run() -> void:
@@ -64,11 +73,19 @@ func _run() -> void:
 	g.hud._tap(g.hud.done_button().get_center())
 	check(g.mode == "prefight" and g.you.color == Data.PAINTS[3], "  DONE: back, painted")
 	g.hud._tap(g.hud.fight_button().get_center())
-	check(g.mode == "aim", "FIGHT: aim")
+	await frames(2)
+	check(g.mode == "aim" and g.you.hover > 3.0 and g.foes[0].hover > 3.0, "FIGHT: aim - the tops held up over the bowl")
 	g.tap()
 	g.power = 0.9
 	g.tap()
-	check(g.mode == "clash" and g.you.spinning() and g.foes[0].spinning() and g.perfect, "  aim, power (in the gold): launched, perfect")
+	check(g.mode == "clash" and g.you.state == "dropping" and g.perfect, "  aim, power (in the gold): launched, perfect - they drop in")
+	var landed := false
+	for k in 5000:
+		await process_frame
+		if g.you.spinning() and g.foes[0].spinning():
+			landed = true
+			break
+	check(landed and g.you.hover == 0.0 and g.mode == "clash", "  ...land and spin off (nobody won or lost while they fell)")
 	# the stats do what they say
 	var lo := Data.player_look({"tip": 1, "weight": 1, "launch": 1})
 	var hi := Data.player_look({"tip": 5, "weight": 5, "launch": 5})

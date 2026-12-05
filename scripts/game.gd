@@ -244,10 +244,15 @@ func fight() -> void:
 	_place_idle()
 
 
+## Before the launch: every top held up over where it'll land.
 func _place_idle() -> void:
 	you.p = Vector2(cos(aim), sin(aim)) * (Data.ARENA_R - 0.8)
 	you.state = "idle"
 	_place_foes(aim + PI)
+	var bob := sin(Time.get_ticks_msec() / 300.0) * 0.12
+	for t in tops():
+		t.hover = Data.HOVER + bob
+		t.p = t.p.normalized() * (Data.ARENA_R - 0.8)
 
 
 ## A tap: in AIM, the place is set; in POWER, it's launched; after, on.
@@ -285,8 +290,52 @@ func launch() -> void:
 	for i in n:
 		var a := aim + PI + (i - (n - 1) * 0.5) * 0.55
 		_launch_top(foes[i], a, randf_range(0.5, 0.95), false)
+	for t in tops():  # they drop in
+		t.state = "dropping"
+		t.hover = Data.HOVER
+		t.drop_v = 0.0
+		t.drop_wait = 0.0 if t == you else randf_range(0.0, Data.DROP_STAGGER)
 	mode = "clash"
 	fight_time = 0.0
+
+
+## Dropping in: falls, lands (sparks, a ring of dust), spins off. Whether any
+## are still in the air.
+func _drops(dt: float) -> bool:
+	var any := false
+	for t in tops():
+		if t.state != "dropping":
+			continue
+		any = true
+		if t.drop_wait > 0.0:
+			t.drop_wait -= dt
+			continue
+		t.drop_v += Data.DROP_G * dt
+		t.hover -= t.drop_v * dt
+		if t.hover <= 0.0:
+			t.hover = 0.0
+			t.state = "spinning"
+			var at := _at3(t.p)
+			arena.sparks(at, 5.0 if t == you else 3.0)
+			_dust(t.p, t.radius() * 1.8)
+			if t == you:
+				_shake = 0.2
+	return any
+
+
+## A ring of dust spreading out from a point.
+func _dust(at: Vector2, size: float) -> void:
+	var ring := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.04
+	ring.mesh = cm
+	ring.material_override = _glow(Color(0.95, 0.92, 0.85, 0.5))
+	ring.position = _at3(at) + Vector3(0, 0.06, 0)
+	ring.scale = Vector3(size * 0.3, 1, size * 0.3)
+	arena.add_child(ring)
+	flashes.append({"node": ring, "life": 0.35, "full": 0.35, "grow": true, "size": size})
 
 
 func _launch_top(t, angle: float, pw: float, perf: bool) -> void:
@@ -296,6 +345,7 @@ func _launch_top(t, angle: float, pw: float, perf: bool) -> void:
 	t.spin = t.max_spin * lerpf(Data.WEAKEST, 1.0, pw) + (Data.PERFECT_SPIN if perf else 0.0)
 	t.max_spin = maxf(t.max_spin, t.spin)
 	t.state = "spinning"
+	t.hover = 0.0
 
 
 func pause(on: bool) -> void:
@@ -325,6 +375,7 @@ func _process(dt: float) -> void:
 		"aim":
 			aim = wrapf(aim + Data.AIM_SPEED * dt, 0.0, TAU)
 			_place_idle()
+			you.spin = 12.0
 		"power":
 			power += power_dir * Data.POWER_SPEED * dt
 			if power >= 1.0:
@@ -333,6 +384,8 @@ func _process(dt: float) -> void:
 			elif power <= 0.0:
 				power = 0.0
 				power_dir = 1.0
+			_place_idle()
+			you.spin = lerpf(12.0, you.max_spin, power)  # spun up as the meter rises
 		"clash":
 			dt *= Data.SLOW if aiming != "" else 1.0
 			step(dt)
@@ -369,9 +422,13 @@ func _demo_step(dt: float) -> void:
 		_demo_launch()
 
 
-## The clash, dt at a time: the tops, their gear, how it ends.
+## The clash, dt at a time: the tops dropping in, the tops, their gear, how
+## it ends (once they're all down).
 func step(dt: float) -> void:
+	var in_air := _drops(dt)
 	_sim(dt, false)
+	if in_air:
+		return
 	fight_time += dt
 	_check_end()
 
