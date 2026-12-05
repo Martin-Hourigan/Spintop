@@ -57,16 +57,23 @@ func _run() -> void:
 	check(g.mode == "prefight", "  CONTINUE: back to it")
 	# the WORKSHOP: SHAPE
 	g.hud._tap(g.hud.workshop_button().get_center())
-	check(g.mode == "workshop" and g.tab == "shape", "WORKSHOP: the shape sliders")
-	var sr: Dictionary = g.hud.slider_rects()
+	check(g.mode == "workshop" and g.tab == "shape", "WORKSHOP: the shape, in steps")
+	var rows: Dictionary = g.hud.shape_rows()
 	var m0: float = g.you.mass
-	g.hud._slider = "thick"
-	g.hud._slide(sr.thick.end)
-	g.hud._slider = ""
-	check(g.shape.thick > 0.5 and g.you.mass > m0, "  THICKNESS slid up: heavier")
-	check(Data.material(g.shape) <= g.material_cap() + 0.01, "  ...only as far as your material allows", "%.1f / %.1f" % [Data.material(g.shape), g.material_cap()])
-	g.set_shape("size", 1.3)
-	check(Data.material(g.shape) <= g.material_cap() + 0.01, "  SIZE all the way: stopped at the cap", "size %.2f" % g.shape.size)
+	var p0: int = Data.points(g.shape)
+	g.hud._tap(rows.thick.plus.get_center())
+	check(Data.step_of("thick", g.shape.thick) == 3 and g.you.mass > m0 and Data.points(g.shape) == p0 + 1, "  THICKNESS +: a step thicker, heavier, a material point more")
+	g.hud._tap(rows.thick.minus.get_center())
+	check(Data.points(g.shape) == p0, "  -: back, the point back")
+	while g.shape_step("size", 1):
+		pass
+	check(Data.points(g.shape) == g.material_cap() and g.material_flash > 0.0, "  SIZE + till the material's all used: no more (it flashes)", "%d / %d" % [Data.points(g.shape), g.material_cap()])
+	var st0: float = g.shape.style
+	g.hud._tap(rows.style.plus.get_center())
+	check(g.shape.style != st0 and Data.points(g.shape) == g.material_cap(), "  SHAPE >: the next blade shape, free")
+	g.shape = {"size": 1.3, "blades": 8, "length": 1.0, "style": 1.0, "thick": 1.0, "rim": 0.5}
+	g._fit_shape()
+	check(Data.points(g.shape) <= g.material_cap(), "  a shape too big for your material: cut down to fit")
 	g.shape = Data.SHAPE_START.duplicate()
 	var shape_of := func(changes: Dictionary) -> Dictionary:
 		var sh: Dictionary = Data.SHAPE_START.duplicate()
@@ -78,10 +85,6 @@ func _run() -> void:
 	var big: Dictionary = shape_of.call({"size": 1.2, "thick": 1.0})
 	check(big.mass > base.mass and big.spin < base.spin, "  bigger and thicker: heavier, spins up slower")
 	check(shape_of.call({"blades": 8, "length": 1.0}).atk > base.atk and shape_of.call({"blades": 8, "length": 1.0}).drain > base.drain, "  more, longer blades: harder hits, more drag")
-	g.stats.material = 1
-	g.shape = {"size": 1.3, "blades": 8, "length": 1.0, "style": 1.0, "thick": 1.0, "rim": 0.5}
-	g._fit_shape()
-	check(Data.material(g.shape) <= g.material_cap(), "  a shape too big for your material: cut down to fit")
 	g.shape = Data.SHAPE_START.duplicate()
 	g._show_you()
 	# ...PAINT: colours, pattern, icon

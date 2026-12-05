@@ -21,9 +21,10 @@ var you  # your top
 var foes: Array = []  # theirs this fight
 var mode := "menu"  # menu, prefight, workshop, aim, power, clash, fight_end, reward, shop, run_over, champion
 var paint := {}  # your top's colours, pattern, icon (kept between runs)
-var shape := {}  # its shape: the workshop's sliders (kept between runs, fitted to your material)
+var shape := {}  # its shape: the workshop's steps (kept between runs, fitted to your material)
 var shape_before := {}  # ...as it was when the workshop opened (its stats shown against it)
 var tab := "shape"  # the workshop's tab: shape or paint
+var material_flash := 0.0  # a step up refused (not enough material): the material flashes
 const SAVE := "user://spintop.cfg"
 var paused := false
 var run_going := false
@@ -359,6 +360,7 @@ func restart() -> void:
 
 func _process(dt: float) -> void:
 	update_note -= dt
+	material_flash = maxf(0.0, material_flash - dt)
 	if paused:
 		hud.queue_redraw()
 		return
@@ -1037,7 +1039,7 @@ func _end(p_won: bool, why: String) -> void:
 
 # ── The workshop: shape and paint ───────────────────────────────────────────
 
-## WORKSHOP from before a fight: your top close up; SHAPE (sliders, within
+## WORKSHOP from before a fight: your top close up; SHAPE (steps, within
 ## your material) and PAINT (colours, pattern, icon) tabs.
 func open_workshop() -> void:
 	if mode == "prefight":
@@ -1051,33 +1053,29 @@ func close_workshop() -> void:
 		_prefight()
 
 
-func material_cap() -> float:
+func material_cap() -> int:
 	return Data.material_cap(stats.material)
 
 
-## A shape slider moved: as far toward `value` as your material allows.
-func set_shape(key: String, value: float) -> void:
-	var lo: float = Data.SHAPE_RANGE[key][0]
-	var hi: float = Data.SHAPE_RANGE[key][1]
-	value = clampf(value, lo, hi)
-	if key == "blades":
-		value = roundf(value)
-	var was: float = shape[key]
-	shape[key] = value
-	if Data.material(shape) > material_cap() + 0.001 and value > was:
-		# too much: the most it can be (halving in on it)
-		var ok := was
-		var bad := value
-		for k in 20:
-			var mid := (ok + bad) * 0.5
-			shape[key] = roundf(mid) if key == "blades" else mid
-			if Data.material(shape) <= material_cap():
-				ok = shape[key]
-			else:
-				bad = mid
-		shape[key] = ok
+## A shape's - or + (step -1 / +1; SHAPE and WEIGHT AT go round). A step up
+## that'd take more material than your cap doesn't happen (the material
+## flashes). Whether it changed.
+func shape_step(key: String, step: int) -> bool:
+	var steps: Array = Data.SHAPE_STEPS[key]
+	var at := Data.step_of(key, shape[key])
+	var to := at + step
+	if key in Data.SHAPE_COSTED:
+		if to < 0 or to >= steps.size():
+			return false
+		if step > 0 and Data.points(shape) + 1 > material_cap():
+			material_flash = 0.5
+			return false
+	else:
+		to = wrapi(to, 0, steps.size())
+	shape[key] = steps[to]
 	_save()
 	_show_you()
+	return true
 
 
 ## Change part of the paint (color / color2: a PAINTS index, pattern, icon).
@@ -1101,13 +1099,15 @@ func cycle_pattern(step: int) -> void:
 
 
 ## A shape that's more than your material cap made smaller till it fits
-## (blades shorter, thinner, fewer, smaller).
+## (a step down at a time: length, thickness, blades, size in turn).
 func _fit_shape() -> void:
-	var steps := [["length", -0.05], ["thick", -0.05], ["blades", -1.0], ["size", -0.02]]
+	var order := ["length", "thick", "blades", "size"]
 	var k := 0
-	while Data.material(shape) > material_cap() and k < 400:
-		var st: Array = steps[k % steps.size()]
-		shape[st[0]] = maxf(Data.SHAPE_RANGE[st[0]][0], shape[st[0]] + st[1])
+	while Data.points(shape) > material_cap() and k < 100:
+		var key: String = order[k % order.size()]
+		var at := Data.step_of(key, shape[key])
+		if at > 0:
+			shape[key] = Data.SHAPE_STEPS[key][at - 1]
 		k += 1
 
 
@@ -1120,8 +1120,8 @@ func _load_paint() -> void:
 	for key in paint:
 		paint[key] = cf.get_value("paint", key, paint[key])
 	for key in shape:
-		shape[key] = clampf(float(cf.get_value("shape", key, shape[key])), Data.SHAPE_RANGE[key][0], Data.SHAPE_RANGE[key][1])
-	shape.blades = roundf(shape.blades)
+		var v := float(cf.get_value("shape", key, shape[key]))
+		shape[key] = Data.SHAPE_STEPS[key][Data.step_of(key, v)]  # onto a step
 	paint.color = clampi(int(paint.color), 0, Data.PAINTS.size() - 1)
 	paint.color2 = clampi(int(paint.color2), 0, Data.PAINTS.size() - 1)
 	if not paint.pattern in Data.PATTERNS:

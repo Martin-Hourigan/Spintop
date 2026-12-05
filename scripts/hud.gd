@@ -18,27 +18,10 @@ func _ready() -> void:
 
 
 var _holding := false  # a finger down aiming
-var _slider := ""  # a finger on a workshop slider: which
 
 
 ## Taps; and while aiming, a finger down / dragged shows the aim, up uses it.
 func _input(e: InputEvent) -> void:
-	if e is InputEventScreenTouch and e.pressed and game.mode == "workshop" and game.tab == "shape":
-		var sr := slider_rects()
-		for key in sr:
-			if sr[key].grow(5).has_point(e.position):
-				_slider = key
-				_slide(e.position)
-				get_viewport().set_input_as_handled()
-				return
-	if e is InputEventScreenDrag and _slider != "":
-		_slide(e.position)
-		get_viewport().set_input_as_handled()
-		return
-	if e is InputEventScreenTouch and not e.pressed and _slider != "":
-		_slider = ""
-		get_viewport().set_input_as_handled()
-		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if _aim_point(e.position):
@@ -53,15 +36,6 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and _holding:
 		game.aim_to(game.bowl_point(e.position))
 		get_viewport().set_input_as_handled()
-
-
-## A finger on a slider at p: that shape set to there.
-func _slide(p: Vector2) -> void:
-	var r: Rect2 = slider_rects()[_slider]
-	var f := clampf((p.x - r.position.x) / r.size.x, 0.0, 1.0)
-	var lo: float = Data.SHAPE_RANGE[_slider][0]
-	var hi: float = Data.SHAPE_RANGE[_slider][1]
-	game.set_shape(_slider, lerpf(lo, hi, f))
 
 
 ## Whether a finger down here is aiming (not on a button).
@@ -149,12 +123,17 @@ func tab_rects() -> Dictionary:
 	return {"shape": Rect2(pr.position.x, pr.position.y - 17, 72, 17), "paint": Rect2(pr.position.x + 74, pr.position.y - 17, 72, 17)}
 
 
-## The SHAPE tab's slider tracks, by what they change.
-func slider_rects() -> Dictionary:
+## The SHAPE tab's rows: each a - button, the middle (its steps), a + button.
+func shape_rows() -> Dictionary:
 	var pr := paint_panel()
 	var out := {}
 	for i in Data.SHAPE_ORDER.size():
-		out[Data.SHAPE_ORDER[i]] = Rect2(pr.position.x + 66, pr.position.y + 25 + i * 19, pr.size.x - 66 - 40, 8)
+		var y := pr.position.y + 22 + i * 19
+		out[Data.SHAPE_ORDER[i]] = {
+			"minus": Rect2(pr.position.x + 62, y, 18, 15),
+			"mid": Rect2(pr.position.x + 84, y, pr.size.x - 84 - 52, 15),
+			"plus": Rect2(pr.end.x - 48, y, 18, 15),
+		}
 	return out
 
 
@@ -268,7 +247,13 @@ func _tap(p: Vector2) -> void:
 			if done_button().grow(3).has_point(p):
 				game.close_workshop()
 				return
-			if game.tab != "paint":
+			if game.tab == "shape":
+				var rows := shape_rows()
+				for key in rows:
+					if rows[key].minus.grow(2).has_point(p):
+						game.shape_step(key, -1)
+					elif rows[key].plus.grow(2).has_point(p):
+						game.shape_step(key, 1)
 				return
 			for row in 2:
 				var sw := swatches(row)
@@ -614,54 +599,67 @@ func _draw_workshop() -> void:
 	_button(done_button(), "DONE", Pal.GOLD)
 
 
-## SHAPE: the material it takes (of your cap), a slider each, what it makes
-## your top (against how it was when you came in).
+## SHAPE: the material it takes (a pip a point, of your cap); a row each:
+## - and + (a pip a step: each one a point) or < and > for the free choices;
+## what it makes your top (against how it was when you came in).
 func _draw_shape() -> void:
 	var pr := paint_panel()
 	var x0 := pr.position.x + 6
-	var sr := slider_rects()
-	var track_x: float = sr.size.position.x
-	var track_w: float = sr.size.size.x
-	var used := Data.material(game.shape)
-	var cap: float = game.material_cap()
-	_text(Vector2(x0, pr.position.y + 6), "MATERIAL", Pal.INK)
-	var mb := Rect2(track_x, pr.position.y + 7, track_w, 7)
-	_bar(mb, used / cap, Pal.GOLD.darkened(0.1))
-	draw_rect(mb, Pal.INK, false, 1.0)
-	var mt := "%d/%d" % [roundi(used), roundi(cap)]
-	_text(Vector2(pr.end.x - 6 - _w(mt), pr.position.y + 6), mt, Pal.INK)
+	var rows := shape_rows()
+	var used: int = Data.points(game.shape)
+	var cap: int = game.material_cap()
+	var flash: bool = game.material_flash > 0.0 and int(game.material_flash * 10.0) % 2 == 0
+	_text(Vector2(x0, pr.position.y + 6), "MATERIAL", Pal.RED if flash else Pal.INK)
+	var mx: float = rows.size.minus.position.x
+	for k in cap:
+		var c := Pal.GOLD.darkened(0.1) if k < used else Color(0, 0, 0, 0.15)
+		if flash:
+			c = Pal.RED if k < used else Color(1, 0, 0, 0.25)
+		draw_rect(Rect2(mx + k * 7, pr.position.y + 7, 5, 7), c)
+	var mt := "%d/%d" % [used, cap]
+	_text(Vector2(pr.end.x - 6 - _w(mt), pr.position.y + 6), mt, Pal.RED if flash else Pal.INK)
 	for key in Data.SHAPE_ORDER:
-		var r: Rect2 = sr[key]
-		var lo: float = Data.SHAPE_RANGE[key][0]
-		var hi: float = Data.SHAPE_RANGE[key][1]
-		var f: float = (game.shape[key] - lo) / (hi - lo)
-		_text(Vector2(x0, r.position.y - 1), Data.SHAPE_NAMES[key], Pal.PENCIL)
-		draw_rect(r, Pal.PAPER_DARK)
-		draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * f), r.size.y)), Data.PLAYER_COLOR.darkened(0.1))
-		draw_rect(r, Pal.INK, false, 1.0)
-		var kx := r.position.x + r.size.x * f
-		draw_rect(Rect2(kx - 3, r.position.y - 3, 6, r.size.y + 6), Pal.INK)
-		draw_rect(Rect2(kx - 2, r.position.y - 2, 4, r.size.y + 4), Pal.PAPER)
-		var vt := _shape_value(key)
-		_text(Vector2(pr.end.x - 6 - _w(vt), r.position.y - 1), vt, Pal.INK)
+		var row: Dictionary = rows[key]
+		var costed: bool = key in Data.SHAPE_COSTED
+		var steps: Array = Data.SHAPE_STEPS[key]
+		var at := Data.step_of(key, game.shape[key])
+		_text(Vector2(x0, row.mid.position.y + 3), Data.SHAPE_NAMES[key], Pal.PENCIL)
+		var can_down: bool = not costed or at > 0
+		var can_up: bool = not costed or (at < steps.size() - 1 and used < cap)
+		_button(row.minus, "-" if costed else "<", Pal.PAPER_DARK if can_down else Pal.PAPER)
+		_button(row.plus, "+" if costed else ">", Pal.PAPER_DARK if can_up else Pal.PAPER)
+		var mid: Rect2 = row.mid
+		if costed:  # a pip a step up (a point each)
+			var n := steps.size() - 1
+			var pw := floorf((mid.size.x - (n - 1) * 2) / n)
+			var x := mid.position.x + roundf((mid.size.x - (n * pw + (n - 1) * 2)) * 0.5)
+			for k in n:
+				draw_rect(Rect2(x + k * (pw + 2), mid.position.y + 4, pw, 7), Data.PLAYER_COLOR if k < at else Color(0, 0, 0, 0.15))
+		else:
+			_center(mid, mid.position.y + 3, _shape_value(key), Pal.INK)
+		if costed:
+			var vt := _shape_value(key)
+			_text(Vector2(pr.end.x - 6 - _w(vt), mid.position.y + 3), vt, Pal.INK)
 	# what it makes your top, against how it was
 	var now := Data.shape_stats(game.shape, game.stats)
 	var was := Data.shape_stats(game.shape_before, game.stats)
-	var rows := [["ATTACK", "atk", 2.0], ["DEFENCE", "guard", 0.3], ["WEIGHT", "mass", 2.4], ["SPIN TIME", "time", 90.0]]
+	var bars := [["ATTACK", "atk", 2.0], ["DEFENCE", "guard", 0.3], ["WEIGHT", "mass", 2.4], ["SPIN TIME", "time", 90.0]]
 	now.time = now.spin / now.drain
 	was.time = was.spin / was.drain
-	var y := pr.position.y + 25 + Data.SHAPE_ORDER.size() * 19 + 4
-	for row in rows:
-		var a: float = was[row[1]] / row[2]
-		var b: float = now[row[1]] / row[2]
+	var y := pr.position.y + 22 + Data.SHAPE_ORDER.size() * 19 + 4
+	var bx: float = mx
+	var bw: float = pr.end.x - 6 - bx
+	for row in bars:
+		var a: float = clampf(was[row[1]] / row[2], 0.0, 1.0)
+		var b: float = clampf(now[row[1]] / row[2], 0.0, 1.0)
 		_text(Vector2(x0, y), row[0], Pal.PENCIL)
-		var br := Rect2(track_x, y + 1, track_w, 6)
+		var br := Rect2(bx, y + 1, bw, 6)
 		draw_rect(br, Color(0, 0, 0, 0.15))
-		draw_rect(Rect2(br.position, Vector2(roundf(br.size.x * clampf(minf(a, b), 0.0, 1.0)), br.size.y)), Pal.PENCIL)
+		draw_rect(Rect2(br.position, Vector2(roundf(br.size.x * minf(a, b)), br.size.y)), Pal.PENCIL)
 		if b > a:
-			draw_rect(Rect2(br.position.x + roundf(br.size.x * clampf(a, 0.0, 1.0)), br.position.y, roundf(br.size.x * (clampf(b, 0.0, 1.0) - clampf(a, 0.0, 1.0))), br.size.y), NEW)
+			draw_rect(Rect2(br.position.x + roundf(br.size.x * a), br.position.y, roundf(br.size.x * (b - a)), br.size.y), NEW)
 		elif b < a:
-			draw_rect(Rect2(br.position.x + roundf(br.size.x * clampf(b, 0.0, 1.0)), br.position.y, roundf(br.size.x * (clampf(a, 0.0, 1.0) - clampf(b, 0.0, 1.0))), br.size.y), Pal.RED)
+			draw_rect(Rect2(br.position.x + roundf(br.size.x * b), br.position.y, roundf(br.size.x * (a - b)), br.size.y), Pal.RED)
 		y += 11
 
 
@@ -673,9 +671,9 @@ func _shape_value(key: String) -> String:
 		"blades":
 			return str(roundi(v))
 		"style":
-			return "ROUND" if v < 0.5 else ("HOOK" if v < 1.5 else "FANG")
+			return ["ROUND", "HOOK", "FANG"][Data.step_of(key, v)]
 		"rim":
-			return "CENTRE" if v < 0.34 else ("RIM" if v > 0.66 else "MIDDLE")
+			return ["CENTRE", "MIDDLE", "RIM"][Data.step_of(key, v)]
 	return "%d%%" % roundi(v * 100.0)
 
 

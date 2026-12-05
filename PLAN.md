@@ -89,6 +89,18 @@ with a fixed, nearly isometric camera.
 - The shape's kept between runs (with the paint); a new run cuts it down to
   fit your material if it's over.
 
+## Martin, 2026-12-05 (steps, not sliders)
+- Sliders make no sense: 63% vs 64% and suddenly a whole point more. Each
+  thing goes up one step at a time instead.
+
+## Built (after v0.11, not released) - MY CALLS
+- SIZE (80-130% in 10s), BLADES (2-8), LENGTH and THICKNESS (0-100% in
+  25s): - and + buttons, a pip per step, each step up a material point.
+  SHAPE (round / hook / fang) and WEIGHT AT (centre / middle / rim): < >,
+  free. MATERIAL in whole points: the starting shape uses 8, cap 10 at
+  MATERIAL 1, +1 a level (17 at 8; everything at most is 19). A + with no
+  points left does nothing; the material row flashes red.
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

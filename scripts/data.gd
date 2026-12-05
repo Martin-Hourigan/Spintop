@@ -58,9 +58,9 @@ static func tip_drain(level: int) -> float:
 	return 2.1 * pow(0.86, level - 1)
 
 
-## MATERIAL: how much your top's shape can use.
-static func material_cap(level: int) -> float:
-	return 12.0 + 3.0 * (level - 1)
+## MATERIAL: how many points your top's shape can use (a point a step).
+static func material_cap(level: int) -> int:
+	return 9 + level
 
 
 static func launch_spin(level: int) -> float:
@@ -89,8 +89,10 @@ static func player_look(stats: Dictionary, paint := {}, shape := {}) -> Dictiona
 		"color": PAINTS[pt.color], "color2": PAINTS[pt.color2], "pattern": pt.pattern, "icon": pt.icon}
 
 
-## Your top's SHAPE (the WORKSHOP; kept between runs): sliders. What they
-## cost in material (no more than your MATERIAL cap) and what they make it:
+## Your top's SHAPE (the WORKSHOP; kept between runs), in steps. SIZE,
+## BLADES, LENGTH and THICKNESS cost a material point a step up (no more in
+## all than your MATERIAL cap); SHAPE and WEIGHT AT are free choices. What
+## they make it:
 ## SIZE - bigger: heavier, reaches further, a bigger target, more air drag.
 ## BLADES, LENGTH - more / longer: harder hits, further reach, more drag.
 ## SHAPE - round (loses less to hits) .. hook .. fang (hits harder).
@@ -98,16 +100,36 @@ static func player_look(stats: Dictionary, paint := {}, shape := {}) -> Dictiona
 ## about) .. the rim (spin lasts longer). Heavier tops spin up slower.
 const SHAPE_START := {"size": 1.0, "blades": 4, "length": 0.5, "style": 1.0, "thick": 0.5, "rim": 0.5}
 const SHAPE_ORDER := ["size", "blades", "length", "style", "thick", "rim"]
-const SHAPE_RANGE := {"size": [0.8, 1.3], "blades": [2, 8], "length": [0.0, 1.0], "style": [0.0, 2.0], "thick": [0.0, 1.0], "rim": [0.0, 1.0]}
+const SHAPE_STEPS := {"size": [0.8, 0.9, 1.0, 1.1, 1.2, 1.3], "blades": [2, 3, 4, 5, 6, 7, 8],
+	"length": [0.0, 0.25, 0.5, 0.75, 1.0], "thick": [0.0, 0.25, 0.5, 0.75, 1.0], "style": [0.0, 1.0, 2.0], "rim": [0.0, 0.5, 1.0]}
+const SHAPE_COSTED := ["size", "blades", "length", "thick"]
+
+
+## Which step a shape's value is on (the nearest).
+static func step_of(key: String, value: float) -> int:
+	var steps: Array = SHAPE_STEPS[key]
+	var best := 0
+	for i in steps.size():
+		if absf(steps[i] - value) < absf(steps[best] - value):
+			best = i
+	return best
+
+
+## The material points a shape uses: a point for each step up.
+static func points(sh: Dictionary) -> int:
+	var n := 0
+	for key in SHAPE_COSTED:
+		n += step_of(key, sh[key])
+	return n
 const SHAPE_NAMES := {"size": "SIZE", "blades": "BLADES", "length": "LENGTH", "style": "SHAPE", "thick": "THICKNESS", "rim": "WEIGHT AT"}
 
 
-## The material a shape uses.
-static func material(sh: Dictionary) -> float:
+## How much there is of a shape (its weight comes from this).
+static func volume(sh: Dictionary) -> float:
 	return 10.0 * sh.size * sh.size * (0.7 + 0.6 * sh.thick) * (0.75 + 0.25 * sh.blades * sh.length / 2.0)
 
 
-## A number for each blade shape, blended along the SHAPE slider (0 round, 1 hook, 2 fang).
+## A number for each blade shape (SHAPE: 0 round, 1 hook, 2 fang).
 static func by_style(style: float, round_v: float, hook_v: float, fang_v: float) -> float:
 	if style <= 1.0:
 		return lerpf(round_v, hook_v, clampf(style, 0.0, 1.0))
@@ -116,10 +138,9 @@ static func by_style(style: float, round_v: float, hook_v: float, fang_v: float)
 
 ## What a shape makes your top (with your TIP and LAUNCH).
 static func shape_stats(sh: Dictionary, stats: Dictionary) -> Dictionary:
-	var mat := material(sh)
-	var mass := 0.55 + 0.045 * mat
+	var mass := 0.55 + 0.045 * volume(sh)
 	return {
-		"material": mat,
+		"material": points(sh),
 		"mass": mass,
 		"atk": (0.7 + 0.08 * sh.blades) * (0.8 + 0.4 * sh.length) * by_style(sh.style, 0.8, 1.0, 1.25),
 		"guard": by_style(sh.style, 0.25, 0.1, 0.0),
