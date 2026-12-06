@@ -261,49 +261,47 @@ func _build(look: Dictionary) -> void:
 		gr.outer_radius = 0.6
 		gr.rings = 48
 		_add(gr, Vector3(0, ring_y - 0.06, 0), Color(0.62, 0.64, 0.7), true)
-	if lv("missiles") > 0:
-		for side in [-1, 1]:
-			var pod := CapsuleMesh.new()
-			pod.radius = 0.055
-			pod.height = 0.26
-			var pn := _add(pod, Vector3(side * 0.27, top_y + 0.02, -0.02), dark, true)
-			pn.rotation.x = PI * 0.5
-			var nose := CylinderMesh.new()
-			nose.top_radius = 0.0
-			nose.bottom_radius = 0.05
-			nose.height = 0.08
-			var nn := _add(nose, Vector3(side * 0.27, top_y + 0.02, 0.14), Color(1.0, 0.55, 0.2))
-			nn.rotation.x = PI * 0.5
-	if lv("laser") > 0:
+	# the weapons and combos, each its own look: missiles a launch tube in the
+	# middle (barrage: three); rapid a three-barrelled gun (front right);
+	# homing a little dish (back right); laser a lens (back left)
+	var has := func(ids: Array) -> bool:
+		for id in ids:
+			if lv(id) > 0:
+				return true
+		return false
+	if has.call(["missiles", "hunters", "skylaser"]):
+		_tube(Vector3(0, top_y, 0), dark)
+	if has.call(["barrage"]):
+		for k in 3:
+			var ta := TAU * k / 3.0
+			_tube(Vector3(cos(ta) * 0.12, top_y, sin(ta) * 0.12), dark)
+	if has.call(["skylaser"]):
+		_lens(Vector3(0, top_y + 0.22, 0), 0.045)
+	if has.call(["rapid", "seekers"]):
+		_gun(Vector3(0.22, top_y + 0.04, 0.22), dark)
+	if has.call(["homing", "seekers", "hunters", "chain"]):
+		_dish(Vector3(0.24, top_y + 0.02, -0.2), dark)
+	if has.call(["laser", "chain"]):
 		var house := CylinderMesh.new()
 		house.top_radius = 0.07
 		house.bottom_radius = 0.09
 		house.height = 0.08
 		_add(house, Vector3(-0.22, top_y, -0.22), dark, true)
-		var lens := SphereMesh.new()
-		lens.radius = 0.055
-		lens.height = 0.11
-		var ln := _add(lens, Vector3(-0.22, top_y + 0.05, -0.22), Color(1.0, 0.2, 0.2))
-		var lm: StandardMaterial3D = ln.material_override
-		lm.emission_enabled = true
-		lm.emission = Color(1.0, 0.15, 0.1)
-	if lv("rifle") > 0:
-		var body := CapsuleMesh.new()
-		body.radius = 0.055
-		body.height = 0.2
-		var bn2 := _add(body, Vector3(0.22, top_y + 0.02, 0.16), Color(0.42, 0.3, 0.2))
-		bn2.rotation.x = PI * 0.5
-		var barrel := CylinderMesh.new()
-		barrel.top_radius = 0.022
-		barrel.bottom_radius = 0.022
-		barrel.height = 0.22
-		var brn := _add(barrel, Vector3(0.22, top_y + 0.03, 0.34), dark, true)
-		brn.rotation.x = PI * 0.5
-		var muzzle := TorusMesh.new()
-		muzzle.inner_radius = 0.02
-		muzzle.outer_radius = 0.04
-		var mz := _add(muzzle, Vector3(0.22, top_y + 0.03, 0.45), dark, true)
-		mz.rotation.x = PI * 0.5
+		_lens(Vector3(-0.22, top_y + 0.05, -0.22), 0.055)
+	if has.call(["chain"]):
+		var coil := TorusMesh.new()
+		coil.inner_radius = 0.08
+		coil.outer_radius = 0.11
+		_add(coil, Vector3(-0.22, top_y + 0.03, -0.22), Color(1.0, 0.45, 0.9))
+	if has.call(["pulse"]):  # three small lenses in a row
+		for k in 3:
+			var house2 := CylinderMesh.new()
+			house2.top_radius = 0.045
+			house2.bottom_radius = 0.055
+			house2.height = 0.06
+			var at := Vector3(-0.3 + k * 0.1, top_y, -0.2)
+			_add(house2, at, dark, true)
+			_lens(at + Vector3(0, 0.04, 0), 0.035)
 	if lv("magnet") > 0:
 		var arch := TorusMesh.new()  # stood on end, half in the hub: a horseshoe
 		arch.inner_radius = 0.06
@@ -322,19 +320,84 @@ func _build(look: Dictionary) -> void:
 		can.top_radius = 0.09
 		can.bottom_radius = 0.1
 		can.height = 0.1
-		_add(can, Vector3(0.22, top_y + 0.02, -0.24), dark, true)
+		_add(can, Vector3(0.0, top_y + 0.02, -0.34), dark, true)
 		var lid := SphereMesh.new()
 		lid.radius = 0.09
 		lid.height = 0.06
 		lid.is_hemisphere = true
-		_add(lid, Vector3(0.22, top_y + 0.07, -0.24), Color(0.3, 0.3, 0.34), true)
+		_add(lid, Vector3(0.0, top_y + 0.07, -0.34), Color(0.3, 0.3, 0.34), true)
 		var light := SphereMesh.new()
 		light.radius = 0.025
 		light.height = 0.05
-		var lt := _add(light, Vector3(0.22, top_y + 0.13, -0.24), Color(1.0, 0.2, 0.2))
+		var lt := _add(light, Vector3(0.0, top_y + 0.13, -0.34), Color(1.0, 0.2, 0.2))
 		var ltm: StandardMaterial3D = lt.material_override
 		ltm.emission_enabled = true
 		ltm.emission = Color(1.0, 0.1, 0.1)
+
+
+## A launch tube standing up, open at the top (orange inside).
+func _tube(at: Vector3, dark: Color) -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.06
+	tube.bottom_radius = 0.07
+	tube.height = 0.2
+	_add(tube, at + Vector3(0, 0.1, 0), dark, true)
+	var mouth := CylinderMesh.new()
+	mouth.top_radius = 0.045
+	mouth.bottom_radius = 0.045
+	mouth.height = 0.01
+	_add(mouth, at + Vector3(0, 0.205, 0), Color(1.0, 0.55, 0.2))
+
+
+## A gun of three barrels round a hub, pointing forward.
+func _gun(at: Vector3, dark: Color) -> void:
+	var hub := CylinderMesh.new()
+	hub.top_radius = 0.05
+	hub.bottom_radius = 0.05
+	hub.height = 0.1
+	var hn := _add(hub, at, Color(0.5, 0.5, 0.55), true)
+	hn.rotation.x = PI * 0.5
+	for k in 3:
+		var ba := TAU * k / 3.0
+		var barrel := CylinderMesh.new()
+		barrel.top_radius = 0.018
+		barrel.bottom_radius = 0.018
+		barrel.height = 0.22
+		var bn := _add(barrel, at + Vector3(cos(ba) * 0.03, sin(ba) * 0.03, 0.14), dark, true)
+		bn.rotation.x = PI * 0.5
+
+
+## A little dish, tipped up, with a stalk in the middle.
+func _dish(at: Vector3, dark: Color) -> void:
+	var dish := SphereMesh.new()
+	dish.radius = 0.09
+	dish.height = 0.06
+	dish.is_hemisphere = true
+	var dn := _add(dish, at + Vector3(0, 0.08, 0), Color(0.85, 0.87, 0.9), true)
+	dn.rotation = Vector3(PI + 0.5, 0, 0)
+	var stalk := CylinderMesh.new()
+	stalk.top_radius = 0.012
+	stalk.bottom_radius = 0.02
+	stalk.height = 0.1
+	_add(stalk, at + Vector3(0, 0.04, 0), dark, true)
+	var tipb := SphereMesh.new()
+	tipb.radius = 0.022
+	tipb.height = 0.044
+	var tn := _add(tipb, at + Vector3(0, 0.13, 0.02), Color(0.45, 0.9, 1.0))
+	var tm: StandardMaterial3D = tn.material_override
+	tm.emission_enabled = true
+	tm.emission = Color(0.3, 0.8, 1.0)
+
+
+## A glowing red lens.
+func _lens(at: Vector3, r: float) -> void:
+	var lens := SphereMesh.new()
+	lens.radius = r
+	lens.height = r * 2.0
+	var ln := _add(lens, at, Color(1.0, 0.2, 0.2))
+	var lm: StandardMaterial3D = ln.material_override
+	lm.emission_enabled = true
+	lm.emission = Color(1.0, 0.15, 0.1)
 
 
 func _cast(n: Node, on: bool) -> void:

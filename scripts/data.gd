@@ -180,23 +180,58 @@ const ICON_ORDER := ["", "star", "heart", "bolt", "skull", "eye", "crown", "moon
 ## works by itself.
 const SLOTS := [1, 3]  # start, most
 const GEAR_MAX := 3
-const AIMED := ["rifle", "laser", "missiles"]
-const START_GEAR := {}  # (the ladder: you pick one of WEAPONS to start)
-## The three weapons: you start with one of them and mostly level it up (to
-## 5); another one's offered now and then (RARE_WEAPON: the chance a reward
-## has one). The rest of the gear (mines, blades, magnet, guard) is 3 levels.
-const WEAPONS := ["rifle", "missiles", "laser"]
+const START_GEAR := {}  # (you pick one of the weapons to start)
+## The four weapons: a run offers three of them to start with; you mostly
+## level yours up (to 5); another one's offered now and then (RARE_WEAPON:
+## the chance a reward has one). Own two at level 2 or more and their COMBO
+## can be offered: it takes the place of both (a slot back), 3 levels. The
+## rest of the gear (mines, blades, magnet, guard) is 3 levels.
+const WEAPONS := ["rapid", "homing", "missiles", "laser"]
+const START_CHOICES := 3
 const RARE_WEAPON := 0.15
+const COMBOS := {
+	"seekers": ["rapid", "homing"],
+	"barrage": ["rapid", "missiles"],
+	"pulse": ["rapid", "laser"],
+	"hunters": ["homing", "missiles"],
+	"chain": ["homing", "laser"],
+	"skylaser": ["missiles", "laser"],
+}
+const COMBO_FROM := 2  # both at this level or more
+## Everything that fires (each charges up, then fires at the nearest).
+const AIMED := ["rapid", "homing", "missiles", "laser", "seekers", "barrage", "pulse", "hunters", "chain", "skylaser"]
 const GEAR := {
-	"rifle": {"name": "RIFLE", "line": "SHOTS IN A LINE",
-		"charge": [4.4, 3.8, 3.2, 2.7, 2.2], "hit": [4.0, 4.0, 5.0, 5.0, 6.0], "shots": [1, 2, 2, 3, 4], "push": 0.9, "speed": 13.0,
-		"show": [["SHOTS", "shots", "%d"], ["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"]]},
+	"rapid": {"name": "RAPID", "line": "A FAST STREAM OF SHOTS",
+		"charge": [1.6, 1.4, 1.2, 1.0, 0.8], "hit": [3.0, 3.0, 3.5, 4.0, 4.5], "shots": [1, 1, 2, 2, 3], "push": 0.6, "speed": 14.0,
+		"show": [["READY IN", "charge", "%.1fS"], ["SHOTS", "shots", "%d"], ["HIT EACH", "hit", "%.1f"]]},
+	"homing": {"name": "HOMING", "line": "SHOTS THAT CURVE AFTER THEIR TARGET",
+		"charge": [3.0, 2.7, 2.4, 2.1, 1.8], "hit": [7.0, 8.0, 9.0, 10.0, 12.0], "shots": [1, 1, 2, 2, 3], "push": 1.2, "speed": 7.0, "turn": 4.0,
+		"show": [["READY IN", "charge", "%.1fS"], ["SHOTS", "shots", "%d"], ["HIT EACH", "hit", "%d"]]},
 	"laser": {"name": "LASER", "line": "A BEAM. HITS ALL IN ITS LINE",
 		"charge": [10.0, 8.8, 7.6, 6.6, 5.6], "hit": [14.0, 18.0, 22.0, 26.0, 30.0], "push": 1.2, "warn": 0.6, "width": 0.3,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
 	"missiles": {"name": "MISSILES", "line": "LOBBED. BLASTS AN AREA",
 		"charge": [8.4, 7.4, 6.4, 5.6, 4.8], "hit": [10.0, 13.0, 16.0, 19.0, 22.0], "blast": [1.3, 1.5, 1.7, 1.9, 2.1], "push": 3.6, "flight": 0.8, "foe_flight": 1.2,
 		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
+	# combos: two weapons in one
+	"seekers": {"name": "SEEKERS", "line": "A STREAM OF SHOTS THAT CURVE IN",
+		"charge": [0.9, 0.75, 0.6], "hit": [3.5, 4.0, 4.5], "shots": [2, 2, 3], "push": 0.7, "speed": 11.0, "turn": 2.0,
+		"show": [["READY IN", "charge", "%.2fS"], ["SHOTS", "shots", "%d"], ["HIT EACH", "hit", "%.1f"]]},
+	"barrage": {"name": "BARRAGE", "line": "THREE TUBES: SMALLER MISSILES, FASTER",
+		"charge": [3.6, 3.2, 2.8], "hit": [6.0, 7.0, 8.0], "blast": [0.9, 1.0, 1.1], "tubes": 3, "push": 2.6,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT EACH", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
+	"pulse": {"name": "PULSE LASER", "line": "WEAKER BEAMS, FIRED FASTER",
+		"charge": [2.4, 2.0, 1.6], "hit": [6.0, 7.0, 8.0], "push": 0.6, "width": 0.22,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
+	"hunters": {"name": "HUNTERS", "line": "MISSILES THAT CHASE THEIR TARGET",
+		"charge": [6.0, 5.4, 4.8], "hit": [14.0, 17.0, 20.0], "blast": [1.5, 1.7, 1.9], "push": 3.6, "chase": 6.0,
+		"show": [["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"], ["BLAST", "blast", "%.1f"]]},
+	"chain": {"name": "CHAIN LASER", "line": "A BEAM THAT BOUNCES ON TO THE NEXT TOP",
+		"charge": [7.0, 6.2, 5.4], "hit": [14.0, 17.0, 20.0], "bounces": [1, 2, 3], "range": 5.0, "push": 1.2, "warn": 0.6, "width": 0.3,
+		"show": [["BOUNCES", "bounces", "%d"], ["READY IN", "charge", "%.1fS"], ["HIT", "hit", "%d"]]},
+	"skylaser": {"name": "SKY LASER", "line": "LOBBED: LASERS DOWN AS IT FLIES OVER",
+		"charge": [7.0, 6.2, 5.4], "hit": [10.0, 13.0, 16.0], "blast": [1.3, 1.5, 1.7], "zap": [4.0, 5.0, 6.0], "zap_every": 0.12, "zap_range": 1.8, "push": 3.0,
+		"show": [["READY IN", "charge", "%.1fS"], ["ZAP", "zap", "%d"], ["BLAST HIT", "hit", "%d"]]},
 	"blades": {"name": "BLADES", "line": "REACH AND HARDER HITS",
 		"reach": [0.18, 0.26, 0.34], "atk": [1.3, 1.5, 1.7],
 		"show": [["REACH", "reach", "+%.2f"], ["HITS", "atk", "X%.1f"]]},
@@ -224,6 +259,25 @@ static func gear_max(id: String) -> int:
 	return 5 if id in WEAPONS else GEAR_MAX
 
 
+## The combos that could be offered with this gear (both weapons in it, each
+## at COMBO_FROM or more, the combo not had yet).
+static func combos_for(gear: Dictionary) -> Array:
+	var out := []
+	for id in COMBOS:
+		var pair: Array = COMBOS[id]
+		if not gear.has(id) and int(gear.get(pair[0], 0)) >= COMBO_FROM and int(gear.get(pair[1], 0)) >= COMBO_FROM:
+			out.append(id)
+	return out
+
+
+## Take a gear (or a level of it): a combo takes the place of its two.
+static func take_gear(gear: Dictionary, id: String) -> void:
+	if COMBOS.has(id) and not gear.has(id):
+		for w in COMBOS[id]:
+			gear.erase(w)
+	gear[id] = int(gear.get(id, 0)) + 1
+
+
 ## Gear's numbers at a level - or from one level to the next ("2.6S>2.0S"):
 ## [what it's called, the number] each.
 static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
@@ -246,7 +300,7 @@ static func gear_lines(id: String, from_level: int, to_level: int) -> Array:
 const FOES := {
 	"mini": {"name": "MINI", "mass": 0.45, "drain": 2.30, "spin": 50.0, "drive": 1.6, "scale": 0.62, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}},
 	"pip": {"name": "PIP", "mass": 0.85, "drain": 1.90, "spin": 72.0, "drive": 1.2, "scale": 1.0, "color": Color(0.45, 0.75, 0.4), "spikes": 5, "style": "hook", "gear": {}},
-	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 1.90, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rifle": 1}},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 1.90, "spin": 72.0, "drive": 1.0, "scale": 0.95, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rapid": 1}},
 	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 1.80, "spin": 76.0, "drive": 0.8, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "style": "round", "gear": {"missiles": 1}},
 	"bram": {"name": "BRAM", "mass": 1.5, "drain": 1.50, "spin": 80.0, "drive": 0.3, "scale": 1.15, "color": Color(0.4, 0.55, 0.85), "spikes": 7, "style": "round", "gear": {"guard": 1}},
 	"okko": {"name": "OKKO", "mass": 1.0, "drain": 1.70, "spin": 80.0, "drive": 0.6, "scale": 1.0, "color": Color(0.7, 0.4, 0.8), "spikes": 6, "style": "hook", "gear": {"laser": 1}},
@@ -304,7 +358,7 @@ const SWARM := {
 const SWARM_FOES := {
 	"mini": {"name": "MINI", "mass": 0.45, "drain": 0.0, "spin": 16.0, "drive": 0.0, "scale": 0.6, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}, "chase": 3.2, "xp": 1},
 	"brute": {"name": "BRUTE", "mass": 1.3, "drain": 0.0, "spin": 45.0, "drive": 0.0, "scale": 1.05, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "style": "round", "gear": {}, "chase": 2.4, "xp": 4},
-	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 0.0, "spin": 30.0, "drive": 0.0, "scale": 0.9, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rifle": 1}, "chase": 2.0, "xp": 5},
+	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 0.0, "spin": 30.0, "drive": 0.0, "scale": 0.9, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rapid": 1}, "chase": 2.0, "xp": 5},
 	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 0.0, "spin": 35.0, "drive": 0.0, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "style": "round", "gear": {"missiles": 1}, "chase": 1.8, "xp": 6},
 	"raz": {"name": "RAZ", "mass": 2.6, "drain": 0.0, "spin": 320.0, "drive": 0.0, "scale": 1.6, "color": Color(0.85, 0.25, 0.25), "spikes": 7, "style": "hook", "gear": {"missiles": 2, "laser": 1}, "chase": 2.6, "xp": 0},
 }
@@ -317,7 +371,7 @@ const SWARM_WAVES := {
 	"bomber": [160.0, 22.0],
 }
 ## What you can start with (your first gear).
-const SWARM_STARTS := ["rifle", "laser", "missiles", "blades"]
+const SWARM_STARTS := WEAPONS  # (three of them, picked at random, offered)
 ## Boosts that stack (up to 5 each): what each one adds.
 const SWARM_BOOSTS := {
 	"power": {"name": "POWER", "line": "HITS HARDER", "each": 0.15, "show": "+%d%% HITS"},

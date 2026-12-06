@@ -176,6 +176,9 @@ func _draw_picks() -> void:
 			line = Data.SWARM_LINES.get(o.id, Data.GEAR[o.id].line)
 			var lines: Array = Data.gear_lines(o.id, lvl, lvl + 1)
 			change = "NEW" if lvl == 0 else "LV%d>%d  %s %s" % [lvl, lvl + 1, lines[0][0], lines[0][1]]
+			if lvl == 0 and Data.COMBOS.has(o.id):
+				var pair: Array = Data.COMBOS[o.id]
+				change = "COMBO: %s + %s" % [Data.GEAR[pair[0]].name, Data.GEAR[pair[1]].name]
 		else:
 			var b: Dictionary = Data.SWARM_BOOSTS[o.id]
 			var n: int = int(game.boosts.get(o.id, 0))

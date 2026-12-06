@@ -42,7 +42,7 @@ func run(seconds: float) -> void:
 func _run() -> void:
 	await frames(2)
 	var ar = g.arena
-	check(g.mode == "pick" and g.picks.size() == Data.SWARM_STARTS.size(), "it starts with a pick of your first gear")
+	check(g.mode == "pick" and g.picks.size() == Data.START_CHOICES, "it starts with a pick of three weapons")
 	# the ground
 	var a := Vector2(3.3, -7.1)
 	var b := a + Vector2(0.01, 0.0)
@@ -56,8 +56,9 @@ func _run() -> void:
 	check(hi - lo > 1.5, "  it has hills and dips", "%.1f to %.1f" % [lo, hi])
 	check(not ar.pits.is_empty() and not ar.in_pit(Vector2.ZERO), "  pits, not in the middle", str(ar.pits.size()))
 	# start
+	g.picks[0] = {"kind": "gear", "id": "rapid"}
 	g.hud._tap(g.hud.pick_rects()[0].get_center())
-	check(g.mode == "play" and g.gear.has(Data.SWARM_STARTS[0]) and g.you.state == "dropping", "a gear picked: you drop in with it", Data.SWARM_STARTS[0])
+	check(g.mode == "play" and g.gear.has("rapid") and g.you.state == "dropping", "a weapon picked: you drop in with it")
 	land()
 	check(g.you.spin == g.you.max_spin and g.you.max_spin == Data.SWARM.spin, "  full spin (your health)")
 	# steering
@@ -87,10 +88,10 @@ func _run() -> void:
 	# your gear fires by itself
 	f0.p = g.you.p + Vector2(3, 0)
 	f0.v = Vector2.ZERO
-	g.you.charge[Data.SWARM_STARTS[0]] = 0.0
+	g.you.charge.rapid = 0.0
 	g.you.aim_wait = 0.0
 	g._gear(0.05)
-	check(g.bullets.size() > 0, "your rifle fires by itself at the nearest")
+	check(g.bullets.size() > 0, "your RAPID fires by itself at the nearest")
 	# a knockout
 	var k0: int = g.kills
 	var xp0: int = g.xp

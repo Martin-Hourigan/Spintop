@@ -763,7 +763,13 @@ func _offer_lines(o: Dictionary, w: float) -> Array:
 			out.append([a[1] + ">" + b[1], Pal.INK])
 		"gear":
 			var lvl: int = int(game.gear.get(o.id, 0))
-			if lvl == 0:
+			if lvl == 0 and Data.COMBOS.has(o.id):
+				var pair: Array = Data.COMBOS[o.id]
+				out.append(["COMBO", NEW])
+				out.append([Data.GEAR[pair[0]].name + " + " + Data.GEAR[pair[1]].name, Pal.INK])
+				for line in _wrap(Data.GEAR[o.id].line, w):
+					out.append([line, Pal.PENCIL])
+			elif lvl == 0:
 				out.append(["NEW", NEW])
 				for line in _wrap(Data.GEAR[o.id].line, w):
 					out.append([line, Pal.PENCIL])

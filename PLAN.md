@@ -148,6 +148,32 @@ with a fixed, nearly isometric camera.
   level; another weapon turns up in 15% of rewards (30% in a shop), as long
   as you've a free slot (a slot can now be a reward too).
 
+## Martin, 2026-12-06 (four weapons, combos)
+- Rifle split into HOMING and RAPID. Laser is a rail shot (through all in
+  its line). Combos when you own two: homing + laser bounces once at its
+  first level; rapid + missiles and rapid + laser: less damage, faster.
+  Missiles: a tube facing up in the middle of the top; rapid missiles three
+  tubes; each weapon its own look. Missiles + laser: a lobbed missile that
+  shoots lasers down at tops as it flies over. "Go with that and push."
+
+## Built (v0.14) - MY CALLS
+- Weapons: RAPID (a fast stream: 1.6 s down to 0.8, 3-4.5 a shot, 1-3 a
+  burst), HOMING (slower shots that turn after their target, 7-12),
+  MISSILES, LASER. Five levels each. A run offers 3 of the 4 to start.
+- COMBOS (both weapons at level 2+; it takes both their places - a slot
+  back; 3 levels; offered as the second reward card / in level ups):
+  SEEKERS (rapid + homing: a stream that curves in), BARRAGE (rapid +
+  missiles: three tubes, three smaller missiles, faster), PULSE LASER
+  (rapid + laser: weaker beams, faster), HUNTERS (homing + missiles:
+  missiles that chase their target), CHAIN LASER (homing + laser: bounces
+  on to the next top within 5 m - 1, 2, 3 times), SKY LASER (missiles +
+  laser: lobbed, zapping tops within 1.8 m below it as it flies, then a
+  blast).
+- Looks: missile tube in the middle (barrage three, sky laser a lens on
+  top), rapid a three-barrelled gun front right, homing a dish back right,
+  laser a lens back left (pulse three small ones, chain a pink coil).
+- Both modes. GUNNER now has RAPID.
+
 ## Built (v0.8) - MY CALLS
 - Camera: back to the whole bowl as soon as a fight ends.
 - Spin lost over time halved: TIP 2.1/s at level 1 (down 14% a level),

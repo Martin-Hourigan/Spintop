@@ -48,10 +48,11 @@ func _run() -> void:
 	await frames(30)
 	check(g.you.spinning() and g.foes.size() == 1 and g.foes[0].spinning(), "  two tops battle behind it")
 	g.hud._tap(g.hud.menu_buttons().play.get_center())
-	check(g.mode == "start" and g.offers.size() == 3, "PLAY: pick your weapon (one of three)")
+	check(g.mode == "start" and g.offers.size() == 3 and g.offers.all(func(o): return o.id in Data.WEAPONS), "PLAY: pick your weapon (three of the four)")
 	g.hud._tap(g.hud.reward_rects()[0].get_center())
 	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "  picked: the first fight's screen")
-	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear == {Data.WEAPONS[0]: 1}, "  your top: stats at 1, one slot, your weapon in it", str(g.gear))
+	check(g.stats == Data.START_STATS and g.slots == 1 and g.gear.size() == 1 and g.gear.keys()[0] in Data.WEAPONS, "  your top: stats at 1, one slot, your weapon in it", str(g.gear))
+	g.gear = {"rapid": 1}
 	check(g.foes.size() == 1 and g.foes_text() == "PIP", "  who's next shown", g.foes_text())
 	g.hud._tap(g.hud.back_button().get_center())
 	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
@@ -131,21 +132,21 @@ func _run() -> void:
 	check(g.paused and g.fight_time == t0, "the pause button: everything stops")
 	g.hud._tap(g.hud.pause_buttons().resume.get_center())
 	check(not g.paused, "  RESUME")
-	# it plays itself: your rifle fires at the nearest by itself
+	# it plays itself: your weapon fires at the nearest by itself
 	g.you.p = Vector2(-2, 0)
 	g.you.v = Vector2.ZERO
 	g.foes[0].p = Vector2(2, 0)
 	g.foes[0].v = Vector2.ZERO
-	g.you.charge.rifle = 0.0
+	g.you.charge.rapid = 0.0
 	g.you.aim_wait = 0.0
 	g.you.charge.dash = 9.0
 	var s0: float = g.foes[0].spin
 	g._gear(0.01)
-	check(g.bullets.size() == 1, "it plays itself: your RIFLE fires at the nearest (one shot at level 1)")
+	check(g.bullets.size() == 1, "it plays itself: your RAPID fires at the nearest (one shot at level 1)")
 	for k in 40:
 		g.foes[0].p = Vector2(2, 0)
 		g._bullets_step(1.0 / 60.0)
-	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 3.0, "  it hits", "%.1f > %.1f" % [s0, g.foes[0].spin])
+	check(g.bullets.is_empty() and g.foes[0].spin < s0 - 2.0, "  it hits", "%.1f > %.1f" % [s0, g.foes[0].spin])
 	# ...and dashes by itself: out of a missile's blast
 	g.you.charge.dash = 0.0
 	g.you.p = Vector2(0, 0)
@@ -159,6 +160,22 @@ func _run() -> void:
 		b.node.free()
 		b.mark.free()
 	g.bombs.clear()
+	# HOMING curves after its target
+	g.gear = {"homing": 1}
+	g._prefight()
+	_launch()
+	g.you.p = Vector2(-2, 0)
+	g.foes[0].p = Vector2(1, 2.5)
+	g.foes[0].v = Vector2.ZERO
+	g.you.charge.homing = 0.0
+	g.use(g.you, "homing", Vector2(2, 0), g.foes[0])  # fired off to the side of it
+	var hs: float = g.foes[0].spin
+	for k in 120:
+		g.foes[0].p = Vector2(1, 2.5)
+		g._bullets_step(1.0 / 60.0)
+		if g.bullets.is_empty():
+			break
+	check(g.foes[0].spin < hs, "HOMING: a shot fired off to one side curves round and hits")
 	# laser: a beam to the rim, everything across it
 	g.gear = {"laser": 1}
 	g.stage = 1
@@ -229,7 +246,7 @@ func _run() -> void:
 	g._gear(Data.GEAR.laser.warn)
 	check(g.you.spin < ys2 - 8.0 and okko.warn.is_empty(), "  then it fires along the line", "%.1f > %.1f" % [ys2, g.you.spin])
 	# stopped / knocked out: real bodies that land on the bowl / the table, not through them
-	g.gear = {"rifle": 1}
+	g.gear = {"rapid": 1}
 	g.stage = 1
 	g._prefight()
 	_launch()
@@ -291,7 +308,7 @@ func _run() -> void:
 	plain.free()
 	bladed.free()
 	# a swarm
-	g.gear = {"rifle": 1}
+	g.gear = {"rapid": 1}
 	g.stage = 1
 	g._prefight()
 	check(g.foes.size() == 3 and g.foes_text() == "3 MINIS", "a swarm: 3 little tops", g.foes_text())
@@ -303,7 +320,7 @@ func _run() -> void:
 	g.end_wait = 0.0
 	g.tap()
 	check(g.mode == "reward" and g.offers.size() == 3 and g.offers[0].kind == "gear" and g.gear.has(g.offers[0].id), "  a pick of three: your weapon up a level first", str(g.offers[0]))
-	check(Data.gear_max("rifle") == 5 and Data.gear_max("guard") == 3, "  weapons go to level 5 (the rest 3)")
+	check(Data.gear_max("rapid") == 5 and Data.gear_max("guard") == 3 and Data.gear_max("barrage") == 3, "  weapons go to level 5 (combos and the rest 3)")
 	var i_stat := -1
 	for i in g.offers.size():
 		if g.offers[i].kind == "stat":
@@ -375,8 +392,20 @@ func _run() -> void:
 	g.tap()
 	check(g.mode == "champion", "  beaten: CHAMPION")
 	# the lines on cards
-	var lines: Array = Data.gear_lines("rifle", 1, 2)
-	check(lines[0][1] == "1>2" and lines[1][1] == "4.4S>3.8S", "gear cards show the change", str(lines))
+	var lines: Array = Data.gear_lines("rapid", 1, 2)
+	check(lines[0][1] == "1.6S>1.4S", "gear cards show the change", str(lines))
+	# combos: two weapons at level 2 - their combo can be offered; it takes both their places
+	check(Data.combos_for({"rapid": 2, "missiles": 1}).is_empty() and Data.combos_for({"rapid": 2, "missiles": 2}) == ["barrage"], "COMBOS: offered when you've both weapons at level 2")
+	var cg := {"rapid": 2, "missiles": 3, "guard": 1}
+	Data.take_gear(cg, "barrage")
+	check(cg == {"guard": 1, "barrage": 1}, "  taken: in place of the two (a slot back)", str(cg))
+	g.play()
+	g.take_start(0)
+	g.gear = {"rapid": 2, "laser": 2}
+	g.slots = 2
+	g.stage = 0
+	g._offer_rewards()
+	check(g.offers.any(func(o): return o.id == "pulse"), "  a reward offers it", str(g.offers.map(func(o): return o.id)))
 	# the camera: all of the bowl before a fight; in, on the tops, when they're close
 	g.play()
 	for k in 60:
@@ -394,7 +423,7 @@ func _run() -> void:
 		g.play()
 		g.stage = stage
 		g.stats = {"tip": 4, "material": 4, "launch": 4}
-		g.gear = {"missiles": 2, "laser": 1, "rifle": 1}
+		g.gear = [{"missiles": 2, "laser": 1, "rapid": 1}, {"homing": 3, "barrage": 1}, {"chain": 2, "seekers": 1}, {"skylaser": 2, "hunters": 2, "pulse": 1}][[0, 4, 9, 11].find(stage)]
 		g.slots = 3
 		g._prefight()
 		_launch()

@@ -6,13 +6,13 @@ extends "res://scripts/game.gd"
 ## Level up: one of three - new gear, gear up a level, or a stacking boost.
 ## At SWARM.boss_at the boss drops in; beat it and you've won.
 ##
-## The tops, their clashes, the gear (rifle, laser, missiles, mines...), the
+## The tops, their clashes, the gear (rapid, homing, missiles, laser...), the
 ## dropping in and the fallen tops are the ladder's (game.gd); this is the
 ## arena, steering, waves, levelling.
 
 const TerrainScript = preload("res://scripts/terrain.gd")
 const SwarmHud = preload("res://scripts/swarm_hud.gd")
-const SWARM_GEAR := ["rifle", "laser", "missiles", "mines", "magnet", "blades", "guard"]
+const SWARM_GEAR := ["rapid", "homing", "missiles", "laser", "mines", "magnet", "blades", "guard"]
 
 var steer := Vector2.ZERO  # from the stick: a direction, 0-1 long
 var time := 0.0
@@ -49,7 +49,9 @@ func _ready() -> void:
 	gear = {}
 	mode = "pick"
 	picks = []
-	for id in Data.SWARM_STARTS:
+	var choice: Array = Data.SWARM_STARTS.duplicate()
+	choice.shuffle()
+	for id in choice.slice(0, Data.START_CHOICES):
 		picks.append({"kind": "gear", "id": id})
 	_apply_you(true)
 	you.state = "idle"
@@ -63,7 +65,8 @@ func _dev_args() -> void:
 		var v: String = args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
 			"--start":  # straight in with this gear
-				take_pick(maxi(0, Data.SWARM_STARTS.find(v)))
+				picks = [{"kind": "gear", "id": v if v in Data.WEAPONS else "rapid"}]
+				take_pick(0)
 			"--time":  # this far in
 				time = float(v)
 			"--levelup":
@@ -107,7 +110,7 @@ func take_pick(i: int) -> void:
 		return
 	var o: Dictionary = picks[i]
 	if o.kind == "gear":
-		gear[o.id] = int(gear.get(o.id, 0)) + 1
+		Data.take_gear(gear, o.id)
 	else:
 		boosts[o.id] = int(boosts.get(o.id, 0)) + 1
 	if mode == "pick":  # the start: it drops in
@@ -134,17 +137,20 @@ func take_pick(i: int) -> void:
 ## there's room, gear up a level, a boost not yet at its most).
 func _offer_level() -> void:
 	var pool := []
-	for id in SWARM_GEAR:
+	for id in SWARM_GEAR + Data.COMBOS.keys():
 		if gear.has(id):
 			if gear[id] < Data.gear_max(id):
 				pool.append({"kind": "gear", "id": id})
-		elif gear.size() < Data.SWARM.slots:
+		elif gear.size() < Data.SWARM.slots and not Data.COMBOS.has(id):
 			pool.append({"kind": "gear", "id": id})
+	var combos := []
+	for id in Data.combos_for(gear):
+		combos.append({"kind": "gear", "id": id})
 	for id in Data.SWARM_BOOSTS:
 		if boosts.get(id, 0) < Data.BOOST_MAX:
 			pool.append({"kind": "boost", "id": id})
 	pool.shuffle()
-	picks = pool.slice(0, 3)
+	picks = combos.slice(0, 1) + pool.slice(0, 3 - mini(1, combos.size()))  # a combo, when there is one
 	if picks.is_empty():
 		level_ups = 0
 		return
