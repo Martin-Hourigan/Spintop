@@ -247,6 +247,7 @@ func _spawn_one(id: String):
 	f.spin = d.spin
 	f.set_meta("chase", d.chase)
 	f.set_meta("xp", d.xp)
+	f.set_meta("harmless", d.get("harmless", false))
 	f.p = at
 	f.v = Vector2.ZERO
 	f.state = "dropping"
@@ -279,6 +280,18 @@ func _knockouts() -> void:
 		level_ups += 1
 	if level_ups > 0 and mode == "play":
 		_offer_level()
+
+
+## A clash: as on the ladder, but a harmless top bumping into you takes none of
+## your spin (it still knocks you about).
+func _collide(a, b) -> void:
+	var other = b if a == you else (a if b == you else null)
+	var keep: float = you.spin
+	super._collide(a, b)
+	if other != null and other.get_meta("harmless", false) and you.spin < keep:
+		you.spin = keep
+		if you.state == "toppled":
+			you.state = "spinning"
 
 
 ## The walls hold the tops in; over a pit, they fall in (you: it costs you

@@ -156,6 +156,16 @@ with a fixed, nearly isometric camera.
   tubes; each weapon its own look. Missiles + laser: a lobbed missile that
   shoots lasers down at tops as it flies over. "Go with that and push."
 
+## Martin, 2026-12-06 (swarm)
+- No black pits in SWARM. Your top doesn't lose spin from contact with (at
+  least) the smaller tops.
+
+## Built (after v0.14, not released)
+- SWARM: no pits (the code's kept: terrain.build(seed, pit_count)). Minis
+  are harmless: bumping into you takes none of your spin (they still knock
+  you about, and lose theirs). Brutes, gunners, bombers and the boss still
+  hurt on contact.
+
 ## Built (v0.14) - MY CALLS
 - Weapons: RAPID (a fast stream: 1.6 s down to 0.8, 3-4.5 a shot, 1-3 a
   burst), HOMING (slower shots that turn after their target, 7-12),

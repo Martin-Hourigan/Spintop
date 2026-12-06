@@ -354,9 +354,10 @@ const SWARM := {
 	"slope": 0.4,  # how hard the hills pull the tops (x gravity)
 	"xp": [4, 3],  # experience for level 2, then this much more each level
 }
-## Their tops: look, how fast they come at you (chase), experience for one.
+## Their tops: look, how fast they come at you (chase), experience for one;
+## harmless ones don't take your spin when they bump into you.
 const SWARM_FOES := {
-	"mini": {"name": "MINI", "mass": 0.45, "drain": 0.0, "spin": 16.0, "drive": 0.0, "scale": 0.6, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}, "chase": 3.2, "xp": 1},
+	"mini": {"name": "MINI", "mass": 0.45, "drain": 0.0, "spin": 16.0, "drive": 0.0, "scale": 0.6, "color": Color(0.55, 0.6, 0.65), "spikes": 4, "style": "fang", "gear": {}, "chase": 3.2, "xp": 1, "harmless": true},
 	"brute": {"name": "BRUTE", "mass": 1.3, "drain": 0.0, "spin": 45.0, "drive": 0.0, "scale": 1.05, "color": Color(0.45, 0.75, 0.4), "spikes": 6, "style": "round", "gear": {}, "chase": 2.4, "xp": 4},
 	"gunner": {"name": "GUNNER", "mass": 0.8, "drain": 0.0, "spin": 30.0, "drive": 0.0, "scale": 0.9, "color": Color(0.85, 0.75, 0.3), "spikes": 5, "style": "fang", "gear": {"rapid": 1}, "chase": 2.0, "xp": 5},
 	"bomber": {"name": "BOMBER", "mass": 1.0, "drain": 0.0, "spin": 35.0, "drive": 0.0, "scale": 1.0, "color": Color(0.9, 0.45, 0.6), "spikes": 6, "style": "round", "gear": {"missiles": 1}, "chase": 1.8, "xp": 6},

@@ -54,7 +54,7 @@ func _run() -> void:
 		lo = minf(lo, ar.height(q))
 		hi = maxf(hi, ar.height(q))
 	check(hi - lo > 1.5, "  it has hills and dips", "%.1f to %.1f" % [lo, hi])
-	check(not ar.pits.is_empty() and not ar.in_pit(Vector2.ZERO), "  pits, not in the middle", str(ar.pits.size()))
+	check(ar.pits.is_empty(), "  no pits")
 	# start
 	g.picks[0] = {"kind": "gear", "id": "rapid"}
 	g.hud._tap(g.hud.pick_rects()[0].get_center())
@@ -98,22 +98,20 @@ func _run() -> void:
 	g._hurt(f0, 999.0)
 	g._knockouts()
 	check(g.kills == k0 + 1 and g.xp == xp0 + 1 and not f0 in g.foes, "a top knocked down: a knockout, experience")
-	# into a pit
-	var pit_cell: Vector2i = ar.pits.keys()[0]
-	var pit_at: Vector2 = ar._cell_center(pit_cell.x, pit_cell.y)
+	# a mini bumping into you: no spin lost
 	g.spawn_wait = {}
 	run(0.05)
 	land()
-	var f1 = g.foes[0]
-	f1.p = pit_at
-	g._rim(f1)
-	g._knockouts()
-	check(f1.state == "out" and not f1 in g.foes, "a top over a pit: it falls in (a knockout)")
+	var mini = g.foes[0]
+	mini.p = g.you.p + Vector2(0.9, 0)
+	mini.v = Vector2(-4, 0)
+	g.you.v = Vector2(1, 0)
 	var sp: float = g.you.spin
-	g.you.p = pit_at
-	g._rim(g.you)
-	check(g.you.spin < sp and g.you.state == "dropping" and g.you.p == Vector2.ZERO, "you over a pit: spin lost, dropped back in the middle")
-	land()
+	var ms: float = mini.spin
+	g._pair_wait.clear()
+	g._collide(g.you, mini)
+	check(g.you.spin == sp and mini.spin < ms, "a mini bumping into you: none of your spin (it loses its)")
+	g.spawn_wait = {"mini": 999.0}
 	# the walls
 	g.you.p = Vector2(ar.HALF + 3.0, 0)
 	g.you.v = Vector2(5, 0)

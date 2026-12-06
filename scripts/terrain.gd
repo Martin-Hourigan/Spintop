@@ -25,7 +25,7 @@ var _spark_mat: StandardMaterial3D
 var _center := Vector2.ZERO
 
 
-func build(seed_value: int) -> void:
+func build(seed_value: int, pit_count := 0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	# the shape of the ground: hills and dips (soft bumps), higher towards the walls
@@ -34,7 +34,7 @@ func build(seed_value: int) -> void:
 		var at := Vector2(rng.randf_range(-HALF + 2, HALF - 2), rng.randf_range(-HALF + 2, HALF - 2))
 		var amp := rng.randf_range(0.9, 2.2) * (1.0 if k % 2 == 0 else -1.0)
 		bumps.append([at, amp, rng.randf_range(2.5, 4.5)])
-	for k in 4:  # pits, away from the middle and the walls
+	for k in pit_count:  # pits (none for now), away from the middle and the walls
 		var at := Vector2.ZERO
 		for tries in 50:
 			at = Vector2(rng.randf_range(-HALF + 4, HALF - 4), rng.randf_range(-HALF + 4, HALF - 4))
