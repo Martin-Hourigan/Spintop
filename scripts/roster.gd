@@ -14,8 +14,8 @@ const SECOND := ["WREN", "SPROCKET", "PEBBLE", "MOTH", "DUCHESS", "HAMMER", "BIS
 	"KETTLE", "VIPER", "BUTTON", "HORNET", "TOFFEE"]
 
 
-## A roster of n tops, then some made-up past to give them records.
-static func make(n: int, rng: RandomNumberGenerator) -> Array:
+## A roster of n tops for a league, then some made-up past to give them records.
+static func make(n: int, rng: RandomNumberGenerator, league := "powered") -> Array:
 	var names := []
 	while names.size() < n:
 		var nm: String = FIRST[rng.randi() % FIRST.size()] + " " + SECOND[rng.randi() % SECOND.size()]
@@ -23,15 +23,15 @@ static func make(n: int, rng: RandomNumberGenerator) -> Array:
 			names.append(nm)
 	var out := []
 	for nm in names:
-		out.append(make_top(nm, rng))
-	simulate(out, Data.PIT.history, rng)
+		out.append(make_top(nm, rng, league))
+	simulate(out, Data.PIT.history, rng, league == "basic")
 	return out
 
 
 ## One top: a build within a cap (each of size, blades, blade length and
 ## thickness some share of it - so it's all trade-offs), a blade shape, paint,
 ## maybe a weapon, a launch it tends to get, a hidden spark (luck, nerve).
-static func make_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
+static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered") -> Dictionary:
 	var u := []
 	for k in 4:
 		u.append(rng.randf_range(0.05, 1.0))
@@ -48,39 +48,72 @@ static func make_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
 		"rim": 0.5,
 	}
 	var gear := {}
-	var roll := rng.randf()
+	var roll := rng.randf() if league == "powered" else 1.0  # (basic tops: nothing on them)
 	if roll < 0.55:
 		gear[Data.WEAPONS[rng.randi() % Data.WEAPONS.size()]] = rng.randi_range(1, 3)
 	elif roll < 0.65:
 		var combos: Array = Data.COMBOS.keys()
 		gear[combos[rng.randi() % combos.size()]] = 1
-	if rng.randf() < 0.2:
+	if league == "powered" and rng.randf() < 0.2:
 		gear[["guard", "blades", "magnet", "mines"][rng.randi() % 4]] = 1
-	var lo := rng.randf_range(0.4, 0.75)
+	var mats: Array = Data.MATERIALS.keys()
+	var owner := make_owner(rng)
 	return {
-		"name": nm, "shape": shape, "gear": gear,
+		"name": nm, "shape": shape, "gear": gear, "owner": owner,
+		"material": mats[rng.randi() % mats.size()] if league == "basic" else "",
 		"paint": {"color": rng.randi() % Data.PAINTS.size(), "color2": rng.randi() % Data.PAINTS.size(),
 			"pattern": Data.PATTERNS[rng.randi() % Data.PATTERNS.size()], "icon": Data.ICON_ORDER[rng.randi() % Data.ICON_ORDER.size()]},
-		"launch": [lo, minf(1.0, lo + rng.randf_range(0.15, 0.4))],
+		"launch": launch_of(owner),
 		"spark": rng.randfn(0.0, 0.25),
 		"elo": 1000.0, "wins": 0, "losses": 0,
 	}
 
 
-## What a top's like to build (Top.setup), from its entry.
+## Its owner: a name, how strong, how steady (and how they look: skin, hair,
+## shirt).
+static func make_owner(rng: RandomNumberGenerator) -> Dictionary:
+	return {
+		"name": Data.OWNER_FIRST[rng.randi() % Data.OWNER_FIRST.size()] + " " + Data.OWNER_NAME[rng.randi() % Data.OWNER_NAME.size()],
+		"strength": rng.randf(), "nerve": rng.randf(),
+		"skin": rng.randi() % Data.SKINS.size(), "hair": rng.randi() % Data.HAIRS.size(),
+		"shirt": rng.randi() % Data.PAINTS.size(), "bald": rng.randf() < 0.2,
+	}
+
+
+## How hard an owner launches (a range: a strong one hard, a steady one
+## always about the same, a nervous one anything).
+static func launch_of(o: Dictionary) -> Array:
+	var mid: float = 0.45 + 0.4 * o.strength
+	var spread: float = 0.06 + 0.3 * (1.0 - o.nerve)
+	return [clampf(mid - spread, 0.25, 1.0), clampf(mid + spread * 0.6, 0.3, 1.0)]
+
+
+## What a top's like to build (Top.setup), from its entry - its shape, its
+## paint (or what it's made of).
 static func look_of(e: Dictionary) -> Dictionary:
 	var ss := Data.shape_stats(e.shape, {"tip": 1, "material": 1, "launch": 1})
 	var pt: Dictionary = e.paint
-	return {"mass": ss.mass, "drain": 0.0, "spin": ss.spin, "atk": ss.atk, "guard": ss.guard, "steady": ss.steady,
+	var look := {"mass": ss.mass, "drain": 0.0, "spin": ss.spin, "atk": ss.atk, "guard": ss.guard, "steady": ss.steady,
 		"reach": ss.reach, "drive": 1.2, "scale": e.shape.size, "spikes": int(e.shape.blades), "style": e.shape.style,
 		"length": e.shape.length, "thick": e.shape.thick, "rim": 0.5,
 		"color": Data.PAINTS[pt.color], "color2": Data.PAINTS[pt.color2], "pattern": pt.pattern, "icon": pt.icon}
+	var mat: String = e.get("material", "")
+	if mat != "":
+		var m: Dictionary = Data.MATERIALS[mat]
+		look.material = mat
+		look.color = m.color
+		look.mass *= m.mass
+		look.atk *= m.atk
+		look.guard = minf(0.75, look.guard + m.guard)
+		if not pt.pattern in ["stripes", "band", "dots"]:
+			look.pattern = "solid"
+	return look
 
 
 ## How strong it really is (for the fights nobody watches): weight, how hard
 ## it hits, how well it takes hits, its weapon, its spark.
 static func power(e: Dictionary) -> float:
-	var ss := Data.shape_stats(e.shape, {"tip": 1, "material": 1, "launch": 1})
+	var ss := look_of(e)
 	var weapon := 0.0
 	for id in e.gear:
 		weapon += 0.25 * e.gear[id] * (1.5 if Data.COMBOS.has(id) else 1.0)
@@ -120,9 +153,9 @@ static func record(roster: Array, tops: Array, winner: int) -> void:
 
 ## Fights nobody watched (between days): mostly duels, some free-for-alls;
 ## the stronger usually wins, not always.
-static func simulate(roster: Array, fights: int, rng: RandomNumberGenerator) -> void:
+static func simulate(roster: Array, fights: int, rng: RandomNumberGenerator, duels_only := false) -> void:
 	for f in fights:
-		var n := 2 if rng.randf() < 0.75 else rng.randi_range(4, 6)
+		var n := 2 if duels_only or rng.randf() < 0.75 else rng.randi_range(4, 6)
 		var tops := pick(roster.size(), n, rng)
 		var weights := []
 		var total := 0.0
@@ -151,10 +184,12 @@ static func pick(size: int, n: int, rng: RandomNumberGenerator) -> Array:
 	return all.slice(0, n)
 
 
-## A day's card: duels, then a free-for-all.
-static func card(roster: Array, rng: RandomNumberGenerator) -> Array:
+## A day's card: the basic league duels; the powered league duels, then a
+## free-for-all.
+static func card(roster: Array, rng: RandomNumberGenerator, league := "powered") -> Array:
 	var out := []
-	for k in Data.PIT.duels:
+	for k in (Data.PIT.duels if league == "powered" else Data.PIT.basic_duels):
 		out.append({"kind": "duel", "tops": pick(roster.size(), 2, rng)})
-	out.append({"kind": "ffa", "tops": pick(roster.size(), rng.randi_range(Data.PIT.ffa[0], Data.PIT.ffa[1]), rng)})
+	if league == "powered":
+		out.append({"kind": "ffa", "tops": pick(roster.size(), rng.randi_range(Data.PIT.ffa[0], Data.PIT.ffa[1]), rng)})
 	return out

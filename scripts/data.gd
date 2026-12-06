@@ -399,10 +399,31 @@ const PIT := {
 	"roster": 24,
 	"history": 120,  # made-up fights before day 1 (so they've records)
 	"between": 14,  # fights nobody watched, between days
-	"duels": 3,
+	"duels": 3,  # (the powered league's card: then a free-for-all; the basic league: BASIC_DUELS)
+	"basic_duels": 4,
 	"ffa": [4, 6],  # tops in the free-for-all
 	"cut": 0.1,  # the bookie's
 	"elo_k": 40.0,
 	"budget": [1.4, 2.6],  # a top's build: the share of size, blades, length, thickness it gets (of 4)
 	"time": 45.0,  # a fight past this goes to the one spinning fastest
 }
+## The leagues: BASIC - plain tops of wood, stone or metal, no weapons, duels;
+## POWERED - weapons and gear, duels and a free-for-all.
+const LEAGUES := {
+	"basic": {"name": "BASIC LEAGUE", "line": "WOOD, STONE AND METAL. NO WEAPONS. DUELS."},
+	"powered": {"name": "POWERED LEAGUE", "line": "WEAPONS AND GEAR. DUELS AND A FREE-FOR-ALL."},
+}
+## What a basic top's made of: its colour, and what it does to it - weight,
+## how hard it hits, how much of a hit it shrugs off.
+const MATERIALS := {
+	"wood": {"name": "WOOD", "color": Color(0.62, 0.42, 0.24), "mass": 0.8, "atk": 1.0, "guard": 0.05},
+	"stone": {"name": "STONE", "color": Color(0.58, 0.58, 0.6), "mass": 1.15, "atk": 0.9, "guard": 0.18},
+	"metal": {"name": "METAL", "color": Color(0.72, 0.74, 0.8), "mass": 1.3, "atk": 1.15, "guard": 0.0},
+}
+## Owners: they launch the tops. STRENGTH: how hard (big shoulders, thick
+## arms); NERVE: how steadily (a headband and a frown - or sweat and a wobbly
+## mouth).
+const OWNER_FIRST := ["BIG", "LITTLE", "OLD", "YOUNG", "MAD", "LUCKY", "SLOW", "QUICK", "AUNTIE", "UNCLE", "COUSIN", "DOC"]
+const OWNER_NAME := ["SAL", "MO", "JUNE", "DEV", "RITA", "OZ", "NED", "LOU", "KAT", "BO", "TESS", "RAY", "IKE", "MAE", "GUS", "VI"]
+const SKINS := [Color(0.98, 0.84, 0.7), Color(0.9, 0.7, 0.52), Color(0.72, 0.5, 0.34), Color(0.5, 0.33, 0.22), Color(0.36, 0.24, 0.16)]
+const HAIRS := [Color(0.12, 0.1, 0.08), Color(0.4, 0.25, 0.12), Color(0.85, 0.7, 0.35), Color(0.7, 0.3, 0.15), Color(0.85, 0.85, 0.85)]

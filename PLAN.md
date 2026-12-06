@@ -178,6 +178,31 @@ with a fixed, nearly isometric camera.
   whole steps, size etc. any amount). Later maybe: smash tops into parts
   and put them together in a machine (not now). Ladder and swarm off.
 
+## Martin, 2026-12-07 (hub, leagues, owners)
+- A part on top in the middle that doesn't spin: the weapons come out of
+  it, the decal's on it (patterns on the ring still spin).
+- Leagues: start betting on plain tops (wood, metal, something else) with
+  no weapons, then a powered league (then maybe a robot league - later).
+  Getting into them: own a top that wins matches / a tournament - later.
+- Owners spin the tops in: judge them too (looks strong, looks determined).
+  Later: training your own spin. "Make some assumptions. Build it, push it."
+
+## Built (v0.17) - MY CALLS
+- Every top has a HUB: a raised dark disc with the white dome and decal;
+  it tilts with the top but doesn't spin; weapons are on it and it turns
+  to face what it fires at. Blades and guard stay on the spinning ring.
+- Two leagues, both open; pick one each morning. BASIC: 24 tops of WOOD
+  (light: weight x0.8), STONE (x1.15, shrugs off 18% of hits, hits x0.9)
+  or METAL (x1.3, hits x1.15) - wood grain, speckled stone, shiny metal; no
+  gear, no dashes; 4 duels a day. POWERED: as before (3 duels + a
+  free-for-all). Each league its own roster; both have fights overnight.
+- OWNERS: a name (BIG SAL, QUICK IKE...), strength and nerve (hidden). They
+  set the launch: middle 0.45 + 0.4 x strength; spread 0.06 + 0.3 x (1 -
+  nerve). Shown as a portrait when you look at a top: shoulders and arms
+  by strength; brows sloping in, a firm mouth and (very steady) a red
+  headband by nerve, or a wobbly mouth and (very nervous) sweat.
+- Saves from v0.16 start over (the leagues are new).
+
 ## Built (v0.16) - MY CALLS
 - THE PIT (PLAY on the menu; ladder and swarm hidden, code kept). A roster
   of 24 tops (names: two words, e.g. PALE ANVIL), each: size / blades /

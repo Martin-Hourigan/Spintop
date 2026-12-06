@@ -16,6 +16,22 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## The league cards (each morning).
+func league_rects() -> Dictionary:
+	var s := _size()
+	var out := {}
+	var ids: Array = Data.LEAGUES.keys()
+	for i in ids.size():
+		out[ids[i]] = Rect2(14, s.y * 0.5 - 50 + i * 70, s.x - 28, 60)
+	return out
+
+
+## Next to the one you're looking at: its owner.
+func owner_rect() -> Rect2:
+	var s := _size()
+	return Rect2(s.x - 110, bet_panel().position.y - 70, 104, 64)
+
+
 func menu_button() -> Rect2:
 	return Rect2(4, 16, 34, 14)
 
@@ -62,6 +78,14 @@ func fast_button() -> Rect2:
 
 func _tap(p: Vector2) -> void:
 	match game.mode:
+		"league":
+			if menu_button().grow(3).has_point(p):
+				game.to_main_menu()
+				return
+			var lr := league_rects()
+			for id in lr:
+				if lr[id].has_point(p):
+					game.choose_league(id)
 		"bet":
 			if menu_button().grow(3).has_point(p):
 				game.to_main_menu()
@@ -111,9 +135,24 @@ func _draw() -> void:
 	var m := money(game.coins)
 	_text(Vector2(s.x * 0.5 - _w(m) * 0.5, 3), m, Pal.GOLD)
 	var ev: Dictionary = game.fight_now()
-	var which := "FIGHT %d/%d" % [game.event + 1, game.card.size()]
-	_text(Vector2(s.x - 5 - _w(which), 3), which, Pal.PAPER)
+	if not ev.is_empty():
+		var which := "FIGHT %d/%d" % [game.event + 1, game.card.size()]
+		_text(Vector2(s.x - 5 - _w(which), 3), which, Pal.PAPER)
 	match game.mode:
+		"league":
+			draw_rect(Rect2(0, 14, s.x, s.y), Color(0, 0, 0, 0.35))
+			_back()
+			_mid(44, "THE PIT", Pal.GOLD, 3)
+			_mid(74, "DAY %d.  WHERE TODAY?" % game.day, Pal.PAPER)
+			var lr := league_rects()
+			for id in lr:
+				var r: Rect2 = lr[id]
+				_paper(r)
+				_text(r.position + Vector2(8, 8), Data.LEAGUES[id].name, Pal.INK, 2)
+				var lines := _wrap(Data.LEAGUES[id].line, r.size.x - 16)
+				for k in lines.size():
+					_text(r.position + Vector2(8, 30 + k * 10), lines[k], Pal.PENCIL)
+			_mid(league_rects().values()[-1].end.y + 16, "GOAL: %s" % money(Data.PIT.goal), Pal.PAPER_DARK)
 		"bet":
 			_draw_bet(ev)
 		"watch":
@@ -199,6 +238,62 @@ func _draw_bet(ev: Dictionary) -> void:
 		_mid(sr[0].end.y + 6, "TAP A TOP TO BACK IT", Pal.PENCIL)
 	_button(bet_button(), "BET", Pal.GOLD if game.can_bet() else Pal.PAPER)
 	_button(watch_button(), "JUST WATCH", Pal.PAPER_DARK)
+	if game.pick >= 0:  # the one you're looking at: its owner
+		var e2: Dictionary = game.roster[ev.tops[game.pick]]
+		var orr := owner_rect()
+		_paper(orr)
+		draw_owner(orr.position + Vector2(24, orr.size.y - 4), e2.owner, 1.0)
+		_text(orr.position + Vector2(48, 6), "OWNER", Pal.PENCIL)
+		var on := _wrap(e2.owner.name, orr.size.x - 52)
+		for k in on.size():
+			_text(orr.position + Vector2(48, 17 + k * 10), on[k], Pal.INK)
+		if e2.get("material", "") != "":
+			_text(orr.position + Vector2(48, orr.size.y - 14), Data.MATERIALS[e2.material].name + " TOP", Pal.PENCIL)
+
+
+## An owner, from the waist up, standing at `foot` (bottom middle): broad
+## and thick-armed if strong; a headband and a frown if steady, sweat and a
+## wobbly mouth if not.
+func draw_owner(foot: Vector2, o: Dictionary, k: float) -> void:
+	var skin: Color = Data.SKINS[o.skin]
+	var hair: Color = Data.HAIRS[o.hair]
+	var shirt: Color = Data.PAINTS[o.shirt]
+	var strong: float = o.strength
+	var nerve: float = o.nerve
+	var sw := (16.0 + 14.0 * strong) * k  # shoulders
+	var arm := (3.0 + 5.0 * strong) * k
+	var body_h := 22.0 * k
+	var top := foot.y - body_h
+	# body and arms
+	draw_rect(Rect2(foot.x - sw * 0.5, top, sw, body_h), shirt)
+	draw_rect(Rect2(foot.x - sw * 0.5 - arm, top + 2 * k, arm, body_h - 2 * k), shirt.darkened(0.15))
+	draw_rect(Rect2(foot.x + sw * 0.5, top + 2 * k, arm, body_h - 2 * k), shirt.darkened(0.15))
+	draw_rect(Rect2(foot.x - sw * 0.5 - arm, foot.y - 4 * k, arm, 4 * k), skin)
+	draw_rect(Rect2(foot.x + sw * 0.5, foot.y - 4 * k, arm, 4 * k), skin)
+	# neck, head
+	draw_rect(Rect2(foot.x - 3 * k, top - 4 * k, 6 * k, 5 * k), skin.darkened(0.1))
+	var hc := Vector2(foot.x, top - 12 * k)
+	var hr := 9.0 * k
+	draw_circle(hc, hr, skin)
+	if not o.bald:
+		draw_rect(Rect2(hc.x - hr, hc.y - hr, hr * 2, hr * 0.8), hair)
+	if nerve > 0.65:  # a headband
+		draw_rect(Rect2(hc.x - hr, hc.y - hr * 0.35, hr * 2, 2.5 * k), Color(0.85, 0.2, 0.2))
+	# eyes and brows: the steadier, the more they slope down to the middle
+	var ey := hc.y + 0.5 * k
+	for side in [-1, 1]:
+		var ex: float = hc.x + side * 3.5 * k
+		draw_rect(Rect2(ex - 1 * k, ey - 1 * k, 2 * k, 2 * k), Color(0.1, 0.08, 0.08))
+		var slope: float = lerpf(-1.5, 2.0, nerve) * k
+		draw_line(Vector2(ex - side * 2.5 * k, ey - 3.5 * k - slope * 0.0), Vector2(ex + side * 2.5 * k, ey - 3.5 * k - slope), hair.darkened(0.3), 1.2 * k)
+	# mouth: firm and straight, or wobbly
+	var my := hc.y + 4.5 * k
+	if nerve > 0.4:
+		draw_line(Vector2(hc.x - 3 * k, my), Vector2(hc.x + 3 * k, my), Color(0.3, 0.12, 0.1), 1.2 * k)
+	else:
+		draw_polyline(PackedVector2Array([Vector2(hc.x - 3 * k, my), Vector2(hc.x - 1 * k, my - 1 * k), Vector2(hc.x + 1 * k, my + 1 * k), Vector2(hc.x + 3 * k, my)]), Color(0.3, 0.12, 0.1), 1.2 * k)
+	if nerve < 0.3:  # sweat
+		draw_circle(Vector2(hc.x + hr * 0.9, hc.y - 2 * k), 1.6 * k, Color(0.6, 0.85, 1.0))
 
 
 func _draw_your_bet() -> void:

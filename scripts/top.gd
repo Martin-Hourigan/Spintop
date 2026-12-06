@@ -36,6 +36,10 @@ var warn := {}  # theirs, a laser about to fire: {at: where it's aimed, time}
 
 var _tilt: Node3D  # leans as it wobbles
 var _body: Node3D  # turns with the spin
+var _hub: Node3D  # the middle on top: doesn't spin (its decal, its weapons); turns to face what it fires at
+var _into: Node3D  # where _add puts things (the body or the hub)
+var hub_yaw := 0.0
+var face_yaw := 0.0  # where the hub's turning to
 var _angle := 0.0
 var _blur: MeshInstance3D  # a see-through ring over the spikes, stronger the faster it turns
 const TURN := 0.9  # how fast it's drawn turning for its spin (radians a second each)
@@ -136,6 +140,11 @@ func _build(look: Dictionary) -> void:
 	add_child(_tilt)
 	_body = Node3D.new()
 	_tilt.add_child(_body)
+	_hub = Node3D.new()
+	_tilt.add_child(_hub)
+	_into = _body
+	hub_yaw = randf() * TAU
+	face_yaw = hub_yaw
 	var steel := Color(0.78, 0.79, 0.84)
 	var dark := Color(0.16, 0.16, 0.19)
 	# the tip: a cone, a ball on the end
@@ -181,6 +190,20 @@ func _build(look: Dictionary) -> void:
 	ringmat.vertex_color_use_as_albedo = true
 	ringmat.roughness = 0.4
 	ringmat.metallic = 0.1
+	match look.get("material", ""):  # what it's made of (the basic league): its look
+		"wood":
+			ringmat.albedo_texture = PixelTex.wood(Color(0.95, 0.95, 0.95), 5)
+			ringmat.uv1_triplanar = true
+			ringmat.uv1_scale = Vector3(2.5, 2.5, 2.5)
+			ringmat.roughness = 0.8
+		"stone":
+			ringmat.albedo_texture = _speckle_tex()
+			ringmat.uv1_triplanar = true
+			ringmat.uv1_scale = Vector3(3, 3, 3)
+			ringmat.roughness = 0.95
+		"metal":
+			ringmat.metallic = 0.8
+			ringmat.roughness = 0.25
 	rm.material_override = ringmat
 	rm.position = Vector3(0, ring_y, 0)
 	_body.add_child(rm)
@@ -217,12 +240,18 @@ func _build(look: Dictionary) -> void:
 	_blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_blur.position = Vector3(0, ring_y + 0.01, 0)
 	_tilt.add_child(_blur)
-	# the cap: a white dome, its icon on top
+	# the hub (doesn't spin): a raised disc, a white dome, the decal on top
+	_into = _hub
+	var hub_disc := CylinderMesh.new()
+	hub_disc.top_radius = 0.22
+	hub_disc.bottom_radius = 0.24
+	hub_disc.height = 0.05
+	_add(hub_disc, Vector3(0, ring_y + 0.085, 0), Color(0.3, 0.31, 0.35), true)
 	var cap := SphereMesh.new()
 	cap.radius = 0.2
 	cap.height = 0.08
 	cap.is_hemisphere = true
-	_add(cap, Vector3(0, ring_y + 0.09, 0), Color(0.96, 0.94, 0.9))
+	_add(cap, Vector3(0, ring_y + 0.11, 0), Color(0.96, 0.94, 0.9))
 	var icon: String = look.get("icon", "")
 	if Data.ICONS.has(icon):
 		var quad := QuadMesh.new()
@@ -231,16 +260,17 @@ func _build(look: Dictionary) -> void:
 		qi.mesh = quad
 		qi.material_override = icon_material(icon, Color(0.12, 0.1, 0.1))
 		qi.rotation.x = -PI * 0.5
-		qi.position = Vector3(0, ring_y + 0.175, 0)
-		_body.add_child(qi)
+		qi.position = Vector3(0, ring_y + 0.195, 0)
+		_hub.add_child(qi)
 	elif not look.has("icon"):
 		var dot := SphereMesh.new()
 		dot.radius = 0.04
 		dot.height = 0.05
-		_add(dot, Vector3(0.09, ring_y + 0.16, 0), color.darkened(0.3))
-	# its gear, round the hub
+		_add(dot, Vector3(0.0, ring_y + 0.17, 0.1), color.darkened(0.3))
+	_into = _body
+	# its gear: blades and a guard on the ring (they spin); the rest on the hub
 	var unit := Data.TOP_SCALE * size  # world units to model units
-	var top_y := ring_y + 0.09
+	var top_y := ring_y + 0.11
 	if lv("blades") > 0:
 		var long := 0.34 + reach / unit
 		for k in 3:
@@ -261,6 +291,7 @@ func _build(look: Dictionary) -> void:
 		gr.outer_radius = 0.6
 		gr.rings = 48
 		_add(gr, Vector3(0, ring_y - 0.06, 0), Color(0.62, 0.64, 0.7), true)
+	_into = _hub
 	# the weapons and combos, each its own look: missiles a launch tube in the
 	# middle (barrage: three); rapid a three-barrelled gun (front right);
 	# homing a little dish (back right); laser a lens (back left)
@@ -433,7 +464,7 @@ func _add(mesh: Mesh, at: Vector3, col: Color, metal := false) -> MeshInstance3D
 	m.metallic = 0.65 if metal else 0.05
 	mi.material_override = m
 	mi.position = at
-	_body.add_child(mi)
+	_into.add_child(mi)
 	return mi
 
 
@@ -521,11 +552,38 @@ func show_frame(dt: float) -> void:
 	var bm: StandardMaterial3D = _blur.material_override
 	bm.albedo_color.a = clampf((turn - 22.0) / 40.0, 0.0, 0.35)
 	_body.rotation.y = _angle
+	hub_yaw = lerp_angle(hub_yaw, face_yaw, clampf(dt * 6.0, 0.0, 1.0))
+	_hub.rotation.y = hub_yaw
 	_wobble += dt * (4.0 + sf * 6.0)
 	var lean := 0.04 + pow(1.0 - sf, 2.0) * 0.3
 	if state == "idle" or state == "dropping":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
+
+
+static var _stone: ImageTexture
+
+
+## Stone: grey speckles (made once).
+static func _speckle_tex() -> ImageTexture:
+	if _stone == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		for y in 32:
+			for x in 32:
+				var v := rng.randf_range(0.72, 1.0)
+				if rng.randf() < 0.08:
+					v = 0.55
+				img.set_pixel(x, y, Color(v, v, v))
+		_stone = ImageTexture.create_from_image(img)
+	return _stone
+
+
+## The hub turns to face this way (on the bowl, x/z).
+func face(d: Vector2) -> void:
+	if d.length() > 0.001:
+		face_yaw = atan2(d.x, d.y)
 
 
 ## Out of spin: it falls over (physics from here).

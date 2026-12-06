@@ -1,7 +1,10 @@
 extends "res://scripts/game.gd"
 ## THE PIT: betting on tops. You're a kid with a little money (and an
-## allowance every day). Each day's card: duels, then a free-for-all, between
-## tops from the roster. Look them over (tap one for a close look), see their
+## allowance every day). Each morning, pick a league: BASIC (plain wood,
+## stone and metal tops, duels) or POWERED (weapons and gear, duels then a
+## free-for-all) - each its own roster. Every top has an owner who launches
+## it (a strong one hard, a steady one evenly - you can only go by how they
+## look). Look them over (tap one for a close look), see their
 ## records and the bookie's odds, bet on one (or just watch). They drop in -
 ## each launched harder or softer, by chance - and fight it out by themselves.
 ## Win: your bet back times the odds. Get to a million.
@@ -14,7 +17,9 @@ const PitHud = preload("res://scripts/pit_hud.gd")
 const PIT_SAVE := "user://pit.json"
 
 var rng := RandomNumberGenerator.new()
-var roster: Array = []
+var leagues := {}  # id -> {roster}
+var league := ""  # today's ("": not picked yet)
+var roster: Array = []  # today's league's
 var coins := 0
 var day := 1
 var card: Array = []  # the day's fights: {kind: duel / ffa, tops: [roster index]}
@@ -43,24 +48,46 @@ func _ready() -> void:
 	layer.add_child(hud)
 	if not _load():
 		new_game()
-	_setup_event()
+	if league == "":
+		mode = "league"
+	else:
+		_setup_event()
 	_dev_args.call_deferred()
 
 
 func _dev_args() -> void:
 	for a in OS.get_cmdline_args():
-		if a == "--ffa":  # straight to the day's free-for-all
+		if a == "--ffa":  # straight to the powered league's free-for-all
+			choose_league("powered")
 			event = card.size() - 1
 			_setup_event()
+		elif a == "--basic":
+			choose_league("basic")
+		elif a == "--powered":
+			choose_league("powered")
 
 
 func new_game() -> void:
-	roster = Roster.make(Data.PIT.roster, rng)
+	leagues = {}
+	for id in Data.LEAGUES:
+		leagues[id] = {"roster": Roster.make(Data.PIT.roster, rng, id)}
 	coins = Data.PIT.start
 	day = 1
-	card = Roster.card(roster, rng)
+	league = ""
+	card = []
+	event = 0
+	mode = "league"
+	_save()
+
+
+## Today's league picked: its card.
+func choose_league(id: String) -> void:
+	league = id
+	roster = leagues[id].roster
+	card = Roster.card(roster, rng, id)
 	event = 0
 	_save()
+	_setup_event()
 
 
 func to_main_menu() -> void:
@@ -68,7 +95,7 @@ func to_main_menu() -> void:
 
 
 func fight_now() -> Dictionary:
-	return card[event]
+	return card[event] if event < card.size() else {}
 
 
 # ── Before a fight: look, bet ────────────────────────────────────────────────
@@ -81,6 +108,8 @@ func _setup_event() -> void:
 		t.queue_free()
 	nodes.clear()
 	foes.clear()
+	dash_all = league == "powered"  # (basic tops just spin)
+	auto_dash = dash_all
 	var ev := fight_now()
 	var n: int = ev.tops.size()
 	var cols := mini(n, 3)
@@ -235,20 +264,30 @@ func next() -> void:
 			new_day()
 
 
-## A new day: the fights nobody watched, your allowance, a new card.
+## A new day: the fights nobody watched (in both leagues), your allowance,
+## pick a league.
 func new_day() -> void:
-	Roster.simulate(roster, Data.PIT.between, rng)
+	for id in leagues:
+		Roster.simulate(leagues[id].roster, Data.PIT.between, rng, id == "basic")
 	day += 1
 	coins += Data.PIT.allowance
-	card = Roster.card(roster, rng)
+	league = ""
+	card = []
 	event = 0
+	if you != null:
+		_clear_fight()
+	for t in nodes:
+		t.queue_free()
+	nodes.clear()
+	foes.clear()
+	you = null
+	mode = "league"
 	_save()
-	_setup_event()
 
 
 func _camera(dt: float) -> void:
 	if mode == "bet" and pick >= 0:  # close on the one you're looking at, above the panel
-		arena.view_at(nodes[pick].p + Vector2(0, 1.9), 6.5, dt)
+		arena.view_at(nodes[pick].p + Vector2(1.3, 1.9), 6.5, dt)  # (a little left: its owner's on the right)
 	elif mode == "bet":
 		var wide := nodes.size() > 2
 		arena.view_at(Vector2(0, 3.8 if wide else 3.4), 14.0 if wide else 12.5, dt)
@@ -272,34 +311,37 @@ func _save() -> void:
 	if f == null:
 		return
 	var resume := event if mode == "bet" or mode == "watch" else event + 1  # (a fight that's over: the one after)
-	f.store_string(JSON.stringify({"roster": roster, "coins": coins, "day": day, "card": card, "event": resume}))
+	f.store_string(JSON.stringify({"leagues": leagues, "league": league, "coins": coins, "day": day, "card": card, "event": resume}))
 
 
 func _load() -> bool:
 	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(PIT_SAVE):
 		return false
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PIT_SAVE))
-	if typeof(d) != TYPE_DICTIONARY or not d.has("roster"):
-		return false
-	roster = d.roster
-	for e in roster:  # (JSON numbers come back as floats)
-		e.shape.blades = float(e.shape.blades)
-		e.paint.color = int(e.paint.color)
-		e.paint.color2 = int(e.paint.color2)
-		for id in e.gear:
-			e.gear[id] = int(e.gear[id])
-		e.wins = int(e.wins)
-		e.losses = int(e.losses)
+	if typeof(d) != TYPE_DICTIONARY or not d.has("leagues"):
+		return false  # (none, or from before the leagues: a new one)
+	leagues = d.leagues
+	for id in leagues:
+		for e in leagues[id].roster:  # (JSON numbers come back as floats)
+			e.shape.blades = float(e.shape.blades)
+			e.paint.color = int(e.paint.color)
+			e.paint.color2 = int(e.paint.color2)
+			for g in e.gear:
+				e.gear[g] = int(e.gear[g])
+			e.wins = int(e.wins)
+			e.losses = int(e.losses)
+			e.owner.skin = int(e.owner.skin)
+			e.owner.hair = int(e.owner.hair)
+			e.owner.shirt = int(e.owner.shirt)
 	coins = int(d.coins)
 	day = int(d.day)
+	league = d.league
 	card = d.card
 	for ev in card:
 		ev.tops = ev.tops.map(func(x): return int(x))
 	event = int(d.event)
-	if event >= card.size():  # the day was over: the next one
-		Roster.simulate(roster, Data.PIT.between, rng)
-		day += 1
-		coins += Data.PIT.allowance
-		card = Roster.card(roster, rng)
-		event = 0
+	if league != "":
+		roster = leagues[league].roster
+	if league != "" and event >= card.size():  # the day was over: the next one
+		new_day()
 	return true

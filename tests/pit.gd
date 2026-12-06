@@ -36,6 +36,47 @@ func watch() -> float:
 
 func _run() -> void:
 	await frames(2)
+	check(g.mode == "league" and g.leagues.size() == 2, "it starts with a pick of league: basic or powered")
+	# the basic league: plain tops of wood, stone, metal; no weapons; duels
+	g.hud._tap(g.hud.league_rects().basic.get_center())
+	check(g.league == "basic" and g.card.size() == Data.PIT.basic_duels and g.card.all(func(e): return e.kind == "duel"), "  BASIC: %d duels" % Data.PIT.basic_duels)
+	check(g.roster.all(func(e): return e.gear.is_empty() and e.material in Data.MATERIALS), "  its tops: wood, stone or metal, nothing on them")
+	var mats := {}
+	for e in g.roster:
+		mats[e.material] = true
+	check(mats.size() == 3, "  all three made")
+	var wood: Dictionary = g.roster.filter(func(e): return e.material == "wood")[0].duplicate(true)
+	var metal: Dictionary = wood.duplicate(true)
+	metal.material = "metal"
+	check(Roster.look_of(metal).mass > Roster.look_of(wood).mass, "  metal's heavier than wood (the same shape)")
+	g.just_watch()
+	await watch()
+	check(g.mode == "result", "  a basic duel fought out")
+	# owners
+	var strong := {"strength": 1.0, "nerve": 0.9}
+	var weak := {"strength": 0.0, "nerve": 0.9}
+	var shaky := {"strength": 0.5, "nerve": 0.0}
+	var steady := {"strength": 0.5, "nerve": 1.0}
+	var ls: Array = Roster.launch_of(strong)
+	var lw: Array = Roster.launch_of(weak)
+	var lsh: Array = Roster.launch_of(shaky)
+	var lst: Array = Roster.launch_of(steady)
+	check(ls[0] > lw[0] and ls[1] > lw[1], "OWNERS: a strong one launches harder")
+	check(lsh[1] - lsh[0] > lst[1] - lst[0], "  a nervous one all over the place, a steady one about the same")
+	check(g.roster.all(func(e): return e.owner.name != "" and e.launch == Roster.launch_of(e.owner)), "  every top has an owner, who sets its launch")
+	# to the next day: the powered league
+	g.coins = 100
+	g.card = [g.card[0]]
+	g.end_wait = 0.0
+	g.next()
+	check(g.mode == "dayend", "  (the day's over)")
+	g.end_wait = 0.0
+	g.next()
+	check(g.mode == "league" and g.day == 2, "a new day: pick a league again")
+	g.day = 1
+	g.coins = Data.PIT.start
+	g.hud._tap(g.hud.league_rects().powered.get_center())
+	check(g.league == "powered" and g.card[-1].kind == "ffa", "POWERED: duels and a free-for-all")
 	# the roster
 	var names := {}
 	for e in g.roster:
@@ -56,7 +97,7 @@ func _run() -> void:
 		played += e.wins + e.losses
 	check(played > 0, "  they've records already (made-up past fights)", "%d results" % played)
 	# the day
-	check(g.coins == Data.PIT.start and g.day == 1 and g.card.size() == Data.PIT.duels + 1, "day 1: $%d, %d duels and a free-for-all" % [Data.PIT.start, Data.PIT.duels])
+	check(g.coins == Data.PIT.start and g.card.size() == Data.PIT.duels + 1, "$%d, %d duels and a free-for-all" % [Data.PIT.start, Data.PIT.duels])
 	check(g.mode == "bet" and g.nodes.size() == 2 and g.card[-1].kind == "ffa" and g.card[-1].tops.size() >= 4, "  the first fight: a duel, its two tops in the bowl")
 	# odds from records
 	var a: Dictionary = {"elo": 1100.0}
@@ -119,7 +160,8 @@ func _run() -> void:
 	var played1 := 0
 	for e in g.roster:
 		played1 += e.wins + e.losses
-	check(g.day == 2 and g.coins == before + Data.PIT.allowance and g.mode == "bet", "  tap: day 2, +$%d allowance" % Data.PIT.allowance)
+	check(g.day == 2 and g.coins == before + Data.PIT.allowance and g.mode == "league", "  tap: day 2, +$%d allowance, pick a league" % Data.PIT.allowance)
+	g.choose_league("powered")
 	check(played1 > played0, "  fights nobody watched happened overnight (records moved)")
 	# broke: you can still watch, and you get your allowance tomorrow
 	g.coins = 0

@@ -634,6 +634,7 @@ func _think(t, enemies: Array, dt: float) -> void:
 					use(t, id, target.p + target.v * 0.15)
 				"laser", "chain":  # a warning line first
 					t.warn = {"dir": (target.p - t.p).normalized(), "time": Data.GEAR[id].warn, "id": id}
+					t.face(t.warn.dir)
 					t.charge[id] = t.charge_time(id)
 				_:
 					use(t, id, target.p, target)
@@ -882,6 +883,8 @@ func use(t, id: String, at: Vector2, target = null) -> void:
 	if d.length() < 0.01:
 		d = Vector2.RIGHT
 	var dir := d.normalized()
+	if id != "dash":
+		t.face(dir)  # its hub turns to where it fires
 	match id:
 		"dash":
 			t.v = dir * Data.DASH.speed[t.dash_lv - 1]
