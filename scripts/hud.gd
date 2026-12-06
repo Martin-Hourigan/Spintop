@@ -10,6 +10,7 @@ const Data = preload("res://scripts/data.gd")
 
 var game
 const NEW := Color(0.45, 0.8, 0.35)  # what an upgrade adds
+const SWARM_ON := false  # the SWARM mode on the menu (off for now; its code's kept)
 
 
 func _ready() -> void:
@@ -64,8 +65,10 @@ func menu_buttons() -> Dictionary:
 		out["continue"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
 		y += 28
 	out["play"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
-	out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
-	out["update"] = Rect2(s.x * 0.5 - 60, y + 62, 120, 16)
+	if SWARM_ON:
+		out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
+		y += 28
+	out["update"] = Rect2(s.x * 0.5 - 60, y + 34, 120, 16)
 	return out
 
 
@@ -226,7 +229,7 @@ func _tap(p: Vector2) -> void:
 				game.continue_run()
 			elif mb.play.has_point(p):
 				game.play()
-			elif mb.swarm.has_point(p):
+			elif mb.has("swarm") and mb.swarm.has_point(p):
 				get_tree().change_scene_to_file("res://scenes/swarm.tscn")
 			elif mb.update.grow(3).has_point(p):
 				game.update_tap()
@@ -556,8 +559,9 @@ func _draw_menu() -> void:
 		_button(mb["continue"], "CONTINUE", Pal.GOLD)
 		_button(mb.play, "NEW RUN", Pal.PAPER_DARK)
 	else:
-		_button(mb.play, "LADDER", Pal.GOLD)
-	_button(mb.swarm, "SWARM", Pal.GOLD)
+		_button(mb.play, "LADDER" if SWARM_ON else "PLAY", Pal.GOLD)
+	if mb.has("swarm"):
+		_button(mb.swarm, "SWARM", Pal.GOLD)
 	var u: Rect2 = mb.update
 	draw_rect(u, Pal.PAPER_DARK, false, 1.0)
 	_center(u, u.position.y + 5, game.update_label(), Pal.PAPER_DARK)
