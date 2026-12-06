@@ -11,6 +11,7 @@ const Data = preload("res://scripts/data.gd")
 var game
 const NEW := Color(0.45, 0.8, 0.35)  # what an upgrade adds
 const SWARM_ON := false  # the SWARM mode on the menu (off for now; its code's kept)
+const LADDER_ON := false  # the ladder on the menu (off for now; THE PIT is the game)
 
 
 func _ready() -> void:
@@ -61,7 +62,7 @@ func menu_buttons() -> Dictionary:
 	var s := _size()
 	var out := {}
 	var y := s.y * 0.5 + 40
-	if game.run_going:
+	if game.run_going and LADDER_ON:
 		out["continue"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
 		y += 28
 	out["play"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
@@ -228,7 +229,10 @@ func _tap(p: Vector2) -> void:
 			if mb.has("continue") and mb["continue"].has_point(p):
 				game.continue_run()
 			elif mb.play.has_point(p):
-				game.play()
+				if LADDER_ON:
+					game.play()
+				else:
+					get_tree().change_scene_to_file("res://scenes/pit.tscn")
 			elif mb.has("swarm") and mb.swarm.has_point(p):
 				get_tree().change_scene_to_file("res://scenes/swarm.tscn")
 			elif mb.update.grow(3).has_point(p):
@@ -552,7 +556,7 @@ func _draw_menu() -> void:
 	var s := _size()
 	draw_rect(Rect2(0, 0, s.x, 64), Color(0, 0, 0, 0.35))
 	_mid(16, "SPINTOP", Pal.GOLD, 3)
-	_mid(42, "LAUNCH IT. WATCH IT FIGHT.", Pal.PAPER)
+	_mid(42, "PICK A TOP. BET. WATCH IT FIGHT.", Pal.PAPER)
 	var mb := menu_buttons()
 	draw_rect(Rect2(0, mb.values()[0].position.y - 8, s.x, s.y), Color(0, 0, 0, 0.35))
 	if mb.has("continue"):
@@ -560,6 +564,8 @@ func _draw_menu() -> void:
 		_button(mb.play, "NEW RUN", Pal.PAPER_DARK)
 	else:
 		_button(mb.play, "LADDER" if SWARM_ON else "PLAY", Pal.GOLD)
+	if not LADDER_ON:
+		_button(mb.play, "PLAY", Pal.GOLD)
 	if mb.has("swarm"):
 		_button(mb.swarm, "SWARM", Pal.GOLD)
 	var u: Rect2 = mb.update

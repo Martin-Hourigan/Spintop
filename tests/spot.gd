@@ -47,7 +47,7 @@ func _run() -> void:
 	check(g.mode == "menu" and not g.run_going, "it opens on the main menu")
 	await frames(30)
 	check(g.you.spinning() and g.foes.size() == 1 and g.foes[0].spinning(), "  two tops battle behind it")
-	g.hud._tap(g.hud.menu_buttons().play.get_center())
+	g.play()  # (the ladder's off the menu - THE PIT's PLAY - but still here)
 	check(g.mode == "start" and g.offers.size() == 3 and g.offers.all(func(o): return o.id in Data.WEAPONS), "PLAY: pick your weapon (three of the four)")
 	g.hud._tap(g.hud.reward_rects()[0].get_center())
 	check(g.mode == "prefight" and g.stage == 0 and g.hearts == Data.HEARTS, "  picked: the first fight's screen")
@@ -55,8 +55,8 @@ func _run() -> void:
 	g.gear = {"rapid": 1}
 	check(g.foes.size() == 1 and g.foes_text() == "PIP", "  who's next shown", g.foes_text())
 	g.hud._tap(g.hud.back_button().get_center())
-	check(g.mode == "menu" and g.hud.menu_buttons().has("continue"), "  < MENU: the menu, CONTINUE offered")
-	g.hud._tap(g.hud.menu_buttons()["continue"].get_center())
+	check(g.mode == "menu", "  < MENU: the menu")
+	g.continue_run()
 	check(g.mode == "prefight", "  CONTINUE: back to it")
 	# the WORKSHOP: SHAPE
 	g.hud._tap(g.hud.workshop_button().get_center())

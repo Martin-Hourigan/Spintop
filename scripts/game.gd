@@ -57,6 +57,7 @@ var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
 var blast_hits_own := true  # a missile's blast hits its own side too
 var auto_dash := true  # your top dashes by itself (the ladder: it all plays itself)
+var dash_all := false  # every top dashes by itself (THE PIT)
 var _pair_wait := {}  # two tops just clashed: a moment before they can again
 var _shake := 0.0
 
@@ -619,7 +620,7 @@ func _think(t, enemies: Array, dt: float) -> void:
 			else:
 				_laser(t, dir)
 		return
-	if t == you and auto_dash and t.ready("dash") and _auto_dash(t, enemies):
+	if (t == you or dash_all) and auto_dash and t.ready("dash") and _auto_dash(t, enemies):
 		return
 	t.aim_wait -= dt
 	if t.aim_wait > 0.0:

@@ -385,3 +385,24 @@ const SWARM_BOOSTS := {
 const BOOST_MAX := 5
 ## What gear does, said for SWARM where it differs.
 const SWARM_LINES := {"laser": "A BEAM. HITS ALL IN ITS LINE", "missiles": "LOBBED. BLASTS AN AREA"}
+
+
+# ── THE PIT: betting on tops ─────────────────────────────────────────────────
+## You're a kid with a bit of money: each day ALLOWANCE more. Each day a card
+## of fights (duels, then a free-for-all) between tops from the roster; bet on
+## one, watch. The odds come from their records; win and you get your bet x
+## the odds. Get to GOAL.
+const PIT := {
+	"start": 100,
+	"allowance": 20,
+	"goal": 1000000,
+	"roster": 24,
+	"history": 120,  # made-up fights before day 1 (so they've records)
+	"between": 14,  # fights nobody watched, between days
+	"duels": 3,
+	"ffa": [4, 6],  # tops in the free-for-all
+	"cut": 0.1,  # the bookie's
+	"elo_k": 40.0,
+	"budget": [1.4, 2.6],  # a top's build: the share of size, blades, length, thickness it gets (of 4)
+	"time": 45.0,  # a fight past this goes to the one spinning fastest
+}

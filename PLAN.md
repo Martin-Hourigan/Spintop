@@ -166,6 +166,38 @@ with a fixed, nearly isometric camera.
   you about, and lose theirs). Brutes, gunners, bombers and the boss still
   hurt on contact.
 
+## Martin, 2026-12-07 (THE PIT)
+- Not into the swarm mode; the active game may not be very good. He liked
+  a horse-betting game: gambling, judging things just by how they look,
+  sometimes it goes horribly wrong. So: a betting mode, the main mode.
+- Generated tops with names; odds go up/down with wins and losses (the ones
+  you watch and simulated ones). No rumours. Duels and free-for-alls (more
+  payout). You only watch; the launch strength is somewhat random. Goal $1
+  million; start with $100; a kid's allowance of $20 a day (broke: wait
+  for tomorrow). Builds random within a cap with variation (blade count in
+  whole steps, size etc. any amount). Later maybe: smash tops into parts
+  and put them together in a machine (not now). Ladder and swarm off.
+
+## Built (v0.16) - MY CALLS
+- THE PIT (PLAY on the menu; ladder and swarm hidden, code kept). A roster
+  of 24 tops (names: two words, e.g. PALE ANVIL), each: size / blades /
+  blade length / thickness sharing a budget of 1.4-2.6 (of 4), a blade
+  shape anywhere round..fang, random paint, 55% a weapon (level 1-3), 10%
+  a combo, 20% a bit of gear, a launch range (how hard it tends to be
+  launched), a hidden spark. 120 made-up fights before day 1 give records.
+- A day: 3 duels, then a free-for-all of 4-6. Before each: the tops in the
+  bowl with names; a row each (W/L, odds); tap one: a close look, and it's
+  the one you back. Stake -10 -1 +1 +10 ALL; BET or JUST WATCH. They drop
+  in (each launched within its range) and fight: every top for itself,
+  all gear and dashes by themselves; last spinning wins (past 45 s: the
+  one spinning fastest; none left: a draw, stakes back). >> watches at x3.
+- Odds: Elo ratings (start 1000, K 40, split over a free-for-all's losers)
+  -> chances -> 1 / chance less a 10% cut (at least x1.05). Between days 14
+  fights nobody watched (the stronger usually wins - weight, hits, guard,
+  weapon, spark, launch).
+- $100 to start, +$20 every morning, goal $1,000,000. Saved
+  (user://pit.json) after every bet and result.
+
 ## Built (v0.14) - MY CALLS
 - Weapons: RAPID (a fast stream: 1.6 s down to 0.8, 3-4.5 a shot, 1-3 a
   burst), HOMING (slower shots that turn after their target, 7-12),
