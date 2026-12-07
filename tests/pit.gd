@@ -168,6 +168,43 @@ func _run() -> void:
 	var lsh: Array = Roster.launch_of({"strength": 0.5, "nerve": 0.0})
 	var lst: Array = Roster.launch_of({"strength": 0.5, "nerve": 1.0})
 	check(ls[0] > lw[0] and lsh[1] - lsh[0] > lst[1] - lst[0], "OWNERS: strong launches harder; nervous all over the place")
+	# which way they spin: each owner always the same way; launched round the rim that way
+	var cw := 0
+	for e in g.roster:
+		if e.owner.clockwise:
+			cw += 1
+	check(cw > 0 and cw < g.roster.size(), "SPIN: some owners spin clockwise, some counterclockwise", "%d clockwise" % cw)
+	g._setup_event()
+	var t0 = g.nodes[0]
+	check(t0.spin_dir == (-1.0 if g.roster[g.fight_now().tops[0]].owner.clockwise else 1.0), "  always their way")
+	t0.spin_dir = 1.0
+	g._launch_top(t0, 0.0, 0.8, false)
+	var ccw_v: Vector2 = t0.v
+	t0.spin_dir = -1.0
+	g._launch_top(t0, 0.0, 0.8, false)
+	check(signf(ccw_v.y) != signf(t0.v.y), "  launched round the rim the way it spins")
+	var hit := []
+	for dirs in [[1.0, 1.0], [1.0, -1.0]]:
+		var x = _top()
+		var y = _top()
+		g.add_child(x)
+		g.add_child(y)
+		x.spin_dir = dirs[0]
+		y.spin_dir = dirs[1]
+		x.max_spin = 80.0
+		y.max_spin = 80.0
+		x.spin = 60.0
+		y.spin = 60.0
+		x.p = Vector2(-0.6, 0)
+		y.p = Vector2(0.6, 0)
+		x.v = Vector2(2, 0)
+		y.v = Vector2(-2, 0)
+		g._pair_wait.clear()
+		g._collide(x, y)
+		hit.append(60.0 - x.spin)
+		x.free()
+		y.free()
+	check(hit[1] > hit[0], "  spinning opposite ways: they hit each other harder", "%.1f > %.1f" % [hit[1], hit[0]])
 	print("PIT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
 

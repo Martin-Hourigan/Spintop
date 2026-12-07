@@ -80,6 +80,7 @@ static func make_owner(rng: RandomNumberGenerator) -> Dictionary:
 		"strength": rng.randf(), "nerve": rng.randf(),
 		"skin": rng.randi() % Data.SKINS.size(), "hair": rng.randi() % Data.HAIRS.size(),
 		"shirt": rng.randi() % Data.PAINTS.size(), "bald": rng.randf() < 0.2,
+		"clockwise": rng.randf() < 0.5,  # which way they always spin their top
 	}
 
 

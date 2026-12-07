@@ -88,7 +88,7 @@ func fire_button() -> Rect2:
 
 func owner_rect() -> Rect2:
 	var s := _size()
-	return Rect2(s.x - 116, bet_panel().position.y - 82, 110, 76)
+	return Rect2(s.x - 120, bet_panel().position.y - 90, 116, 86)
 
 
 func _tap(p: Vector2) -> void:
@@ -159,7 +159,7 @@ func _draw() -> void:
 		"bet":
 			_draw_bet(ev)
 		"watch":
-			_draw_tags(true)
+			_draw_tags(false)  # (no spin bars: you judge how they're doing by looking)
 			_draw_your_bet()
 			_button(fast_button(), "x%d" % Data.PIT.speed[1 if game.fast else 0], Pal.GOLD if game.fast else Pal.PAPER_DARK)
 			if game.can_fire_button():
@@ -171,7 +171,7 @@ func _draw() -> void:
 				_center(fr, fr.position.y + 6, "FIRE", Pal.PAPER, 2)
 				_center(fr, fr.position.y + 26, _ammo_line(), Pal.PAPER)
 		"result":
-			_draw_tags(true)
+			_draw_tags(false)
 			_draw_result()
 		"leagueend":
 			draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
@@ -323,10 +323,11 @@ func _draw_bet(ev: Dictionary) -> void:
 			_text(Vector2(x, y), on[k], Pal.INK)
 			y += 10
 		_text(Vector2(x, y + 2), Data.TIPS[e2.get("tip", "ball")].name + " TIP", Pal.PENCIL)
+		_text(Vector2(x, y + 11), "CLOCKWISE" if e2.owner.get("clockwise", false) else "COUNTERCLOCKWISE", Pal.PENCIL)
 		if not e2.gear.is_empty():
 			var aim_lines := _wrap("GOES FOR " + Data.AIMS[e2.get("aim", "nearest")], orr.size.x - 52)
 			for k in aim_lines.size():
-				_text(Vector2(x, y + 13 + k * 9), aim_lines[k], Pal.PENCIL)
+				_text(Vector2(x, y + 21 + k * 9), aim_lines[k], Pal.PENCIL)
 
 
 ## Your powered top's shots left.

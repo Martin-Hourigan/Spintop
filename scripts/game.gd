@@ -366,7 +366,7 @@ func _dust(at: Vector2, size: float) -> void:
 
 func _launch_top(t, angle: float, pw: float, perf: bool) -> void:
 	t.p = Vector2(cos(angle), sin(angle)) * (Data.ARENA_R - 0.8)
-	var along := Vector2(-sin(angle), cos(angle))  # round the rim, anticlockwise
+	var along: Vector2 = Vector2(-sin(angle), cos(angle)) * -float(t.spin_dir)  # round the rim, the way it spins
 	t.v = along * lerpf(Data.LAUNCH_SPEED[0], Data.LAUNCH_SPEED[1], pw) - t.p.normalized() * 0.6
 	t.spin = t.max_spin * lerpf(Data.WEAKEST, 1.0, pw) + (Data.PERFECT_SPIN if perf else 0.0)
 	t.max_spin = maxf(t.max_spin, t.spin)
@@ -526,13 +526,14 @@ func _collide(a, b) -> void:
 	var j: float = (1.0 + e) * closing / (1.0 / a.mass + 1.0 / b.mass)
 	a.v -= n * j / a.mass
 	b.v += n * j / b.mass
-	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass
-	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass
+	var against: float = Data.OPPOSITE_SPIN if a.spin_dir != b.spin_dir else 1.0  # spinning opposite ways: harder
+	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass * against
+	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass * against
 	a.v -= n * kick_a * a.steady
 	b.v += n * kick_b * b.steady
 	var hard := closing + (kick_a + kick_b) * 0.5
-	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass))
-	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass))
+	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass) * against)
+	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass) * against)
 	var at: Vector2 = (a.p + b.p) * 0.5
 	arena.sparks(_at3(at), hard)
 	if a == you or b == you:

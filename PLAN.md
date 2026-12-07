@@ -203,6 +203,18 @@ with a fixed, nearly isometric camera.
   pick when it attacks / hold for the machine gun. "Make this a proper
   simulator, and then push."
 
+## Martin, 2026-12-07 (spin direction)
+- No spin (health) bars over the tops - not even ours, when we make them.
+- Clockwise or counterclockwise, per top / owner (a recurring player's
+  preference); opposite spins smack into each other right away.
+
+## Built (v0.19) - MY CALLS
+- THE PIT shows only names over the tops (no spin bars).
+- Every owner always spins one way (half clockwise, half counter). The top
+  turns that way and is launched round the rim that way: opposite spins
+  come at each other head-on, the same chase each other round. Opposite
+  spins clashing hit each other 25% harder. The owner card says which way.
+
 ## Built (v0.18) - MY CALLS
 - HUB: turns to its target every moment. HABITS (each powered top): goes
   for the nearest, the weakest, the strongest, or one it won't let go of.

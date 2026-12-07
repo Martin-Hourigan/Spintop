@@ -184,6 +184,7 @@ func _setup_event() -> void:
 		t.setup(Roster.look_of(e), e.gear, i, e.name)
 		t.charge["dash"] = t.charge_time("dash")
 		t.spin_loss = 1.0
+		t.spin_dir = -1.0 if e.owner.get("clockwise", false) else 1.0  # (its owner always spins it one way)
 		t.set_meta("aim", e.get("aim", "nearest"))
 		if powered:
 			t.load_ammo()

@@ -54,6 +54,7 @@ var grip := Data.GRIP  # its tip's grip on the bowl (slows it)
 var spin_loss := Data.SPIN_LOSS  # spin lost over time, x its drain (0: only hits take spin)
 var centre_pull := 0.0  # a pull to the middle of the bowl (THE PIT: so tops always meet)
 var tip_kind := "ball"
+var spin_dir := 1.0  # 1: counterclockwise (seen from above), -1: clockwise
 var base_mass := 1.0  # its weight without what it's carrying
 var ammo := {}  # weapon -> shots left (empty: no limit)
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
@@ -574,7 +575,7 @@ func show_frame(dt: float) -> void:
 	if _push and is_inside_tree():
 		_push.global_position = global_position + Vector3(0, 0.3 * Data.TOP_SCALE * size, 0)
 	var turn := minf(spin * TURN, TURN_MOST)
-	_angle += turn * dt
+	_angle += turn * dt * spin_dir
 	var bm: StandardMaterial3D = _blur.material_override
 	bm.albedo_color.a = clampf((turn - 22.0) / 40.0, 0.0, 0.35)
 	_body.rotation.y = _angle

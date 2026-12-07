@@ -214,6 +214,7 @@ const TIPS := {
 	"ball": {"name": "BALL", "drive": 1.0, "grip": 1.0, "drain": 1.6, "atk": 1.0},
 	"flat": {"name": "FLAT", "drive": 2.2, "grip": 0.5, "drain": 2.4, "atk": 1.15},
 }
+const OPPOSITE_SPIN := 1.25  # tops spinning opposite ways hit each other this much harder
 ## How a top picks what to fire at (THE PIT): the nearest, the weakest (least
 ## spin), the strongest (most), or one it won't let go of.
 const AIMS := {"nearest": "THE NEAREST", "weakest": "THE WEAKEST", "strongest": "THE STRONGEST", "grudge": "ONE IT WON'T LET GO"}
