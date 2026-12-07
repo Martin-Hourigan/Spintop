@@ -67,8 +67,8 @@ func menu_buttons() -> Dictionary:
 		y += 28
 	out["play"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
 	if not LADDER_ON:
-		out["true"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
-		y += 28
+		out["true"] = Rect2(s.x * 0.5 - 50, y + 30, 100, 22)
+		y += 40
 	if SWARM_ON:
 		out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
 		y += 28
@@ -332,7 +332,11 @@ func _w(s: String, scale := 1) -> float:
 
 func _text(at: Vector2, s: String, col: Color, scale := 1) -> void:
 	var size: int = SIZES[scale]
-	draw_string(font(), Vector2(at.x, at.y + roundf(size * 0.74)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	var pos := Vector2(at.x, at.y + roundf(size * 0.74))
+	if scale >= 2:  # (titles: an outline, a drop shadow - they stand off whatever's behind)
+		draw_string(font(), pos + Vector2(0, 1.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.45))
+		draw_string_outline(font(), pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4 if scale >= 3 else 3, Color(0.08, 0.06, 0.05, 0.85))
+	draw_string(font(), pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
 func _mid(y: float, s: String, col: Color, scale := 1) -> void:
@@ -343,20 +347,41 @@ func _center(r: Rect2, y: float, s: String, col: Color, scale := 1) -> void:
 	_text(Vector2(r.get_center().x - _w(s, scale) * 0.5, y), s, col, scale)
 
 
+## A rounded box: its colour, its edge, how round, a soft shadow under it.
+func _box(r: Rect2, bg: Color, edge := Color(0, 0, 0, 0.5), radius := 5, shadow := true, edge_w := 1) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = edge
+	sb.set_border_width_all(edge_w)
+	sb.anti_aliasing = true
+	if shadow:
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 3
+		sb.shadow_offset = Vector2(0, 2)
+	draw_style_box(sb, r)
+
+
+## A card / panel: rounded, a soft shadow, a light line along its top.
 func _paper(r: Rect2, tint := Pal.PAPER) -> void:
-	draw_rect(Rect2(r.position + Vector2(2, 2), r.size), Pal.SHADOW)
-	draw_rect(r, tint)
-	draw_rect(r, Pal.INK, false, 1.0)
+	_box(r, tint, tint.darkened(0.55), 6)
+	draw_rect(Rect2(r.position + Vector2(5, 1.5), Vector2(r.size.x - 10, 1)), Color(1, 1, 1, 0.35))
 
 
+## A button: raised (a darker lip under it), a shine on its top half.
 func _button(r: Rect2, label: String, tint: Color) -> void:
-	_paper(r, tint)
-	_center(r, r.get_center().y - 3, label, Pal.INK)
+	_box(Rect2(r.position + Vector2(0, 2), r.size), tint.darkened(0.45), Color(0, 0, 0, 0.55), 6)
+	_box(r, tint, tint.darkened(0.5), 6, false)
+	_box(Rect2(r.position + Vector2(2, 1.5), Vector2(r.size.x - 4, r.size.y * 0.45)), Color(1, 1, 1, 0.22), Color(0, 0, 0, 0), 4, false, 0)
+	var ink := Pal.INK if tint.get_luminance() > 0.45 else Pal.PAPER
+	_center(r, r.get_center().y - 3, label, ink)
 
 
 func _bar(r: Rect2, frac: float, col: Color) -> void:
-	draw_rect(r, Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(frac, 0.0, 1.0)), r.size.y)), col)
+	_box(r, Color(0, 0, 0, 0.45), Color(0, 0, 0, 0), 2, false, 0)
+	var f := clampf(frac, 0.0, 1.0)
+	if f > 0.0:
+		_box(Rect2(r.position, Vector2(maxf(r.size.y, roundf(r.size.x * f)), r.size.y)), col, Color(0, 0, 0, 0), 2, false, 0)
 
 
 ## Lines of at most w pixels.
@@ -561,11 +586,16 @@ func _draw_bars() -> void:
 ## The main menu.
 func _draw_menu() -> void:
 	var s := _size()
-	draw_rect(Rect2(0, 0, s.x, 64), Color(0, 0, 0, 0.35))
-	_mid(16, "SPINTOP", Pal.GOLD, 3)
-	_mid(42, "PICK A TOP. BET. WATCH IT FIGHT.", Pal.PAPER)
+	for k in 8:  # a dark band behind the name, fading down
+		draw_rect(Rect2(0, k * 9, s.x, 9), Color(0, 0, 0, 0.55 - k * 0.06))
+	_mid(14, "SPINTOP", Pal.GOLD, 3)
+	var line_w := _w("SPINTOP", 3) + 20
+	draw_rect(Rect2(s.x * 0.5 - line_w * 0.5, 40, line_w, 1.5), Pal.GOLD)
+	_mid(46, "PICK A TOP. BET. WATCH IT FIGHT.", Pal.PAPER)
 	var mb := menu_buttons()
-	draw_rect(Rect2(0, mb.values()[0].position.y - 8, s.x, s.y), Color(0, 0, 0, 0.35))
+	var first: Rect2 = mb.values()[0]
+	var last: Rect2 = mb.update
+	_box(Rect2(first.position.x - 14, first.position.y - 12, first.size.x + 28, last.end.y - first.position.y + 22), Color(0.08, 0.07, 0.09, 0.72), Pal.GOLD.darkened(0.3), 10)
 	if mb.has("continue"):
 		_button(mb["continue"], "CONTINUE", Pal.GOLD)
 		_button(mb.play, "NEW RUN", Pal.PAPER_DARK)
@@ -573,13 +603,15 @@ func _draw_menu() -> void:
 		_button(mb.play, "LADDER" if SWARM_ON else "PLAY", Pal.GOLD)
 	if not LADDER_ON:
 		_button(mb.play, "PLAY", Pal.GOLD)
-		_button(mb["true"], "TRUE SIM", Pal.PAPER_DARK)
+		_button(mb["true"], "TRUE SIM", Color(0.3, 0.55, 0.75))
+		_center(mb["true"], mb["true"].end.y + 3, "REAL 3D PHYSICS", Pal.PAPER_DARK)
 	if mb.has("swarm"):
 		_button(mb.swarm, "SWARM", Pal.GOLD)
 	var u: Rect2 = mb.update
-	draw_rect(u, Pal.PAPER_DARK, false, 1.0)
-	_center(u, u.position.y + 5, game.update_label(), Pal.PAPER_DARK)
-	_text(Vector2(4, s.y - 10), "V" + game.Update.current(), Pal.PAPER_DARK)
+	_box(u, Color(1, 1, 1, 0.08), Pal.PAPER_DARK, 8, false)
+	_center(u, u.position.y + 4, game.update_label(), Pal.PAPER)
+	var ver: String = "V" + game.Update.current()
+	_text(Vector2(s.x - 6 - _w(ver), s.y - 12), ver, Pal.PAPER_DARK)
 
 
 func _back() -> void:

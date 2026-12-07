@@ -155,9 +155,12 @@ func _draw() -> void:
 	if game.mode == "town" or game.mode == "morning":
 		_draw_town()
 	# along the top: the day, your money, which fight
-	draw_rect(Rect2(0, 0, s.x, 14), Color(0, 0, 0, 0.55))
+	draw_rect(Rect2(0, 0, s.x, 14), Color(0.05, 0.04, 0.06, 0.85))
+	draw_rect(Rect2(0, 14, s.x, 1), Pal.GOLD.darkened(0.25))
 	_text(Vector2(5, 3), "DAY %d" % game.day, Pal.PAPER)
 	var m := money(game.coins)
+	var mw := _w(m) + 12
+	_box(Rect2(s.x * 0.5 - mw * 0.5, 1, mw, 12), Color(0.18, 0.14, 0.06), Pal.GOLD, 6, false)
 	_text(Vector2(s.x * 0.5 - _w(m) * 0.5, 3), m, Pal.GOLD)
 	var ev: Dictionary = game.fight_now()
 	if not ev.is_empty():
@@ -212,6 +215,11 @@ func _draw_town() -> void:
 	for id in pl:
 		var c: Vector2 = pl[id].get_center()
 		draw_rect(Rect2(minf(c.x, s.x * 0.5), c.y - 5, absf(c.x - s.x * 0.5), 10), ROAD)
+	for tp in [Vector2(30, 58), Vector2(188, 60), Vector2(22, 178), Vector2(196, 176), Vector2(186, 290), Vector2(132, 300), Vector2(48, 250)]:  # trees
+		draw_rect(Rect2(tp.x - 1.5, tp.y, 3, 7), Color(0.4, 0.26, 0.15))
+		draw_circle(tp + Vector2(1, 1), 8, Color(0, 0, 0, 0.18))
+		draw_circle(tp, 8, Color(0.2, 0.42, 0.2))
+		draw_circle(tp + Vector2(-2.5, -2.5), 4, Color(0.32, 0.56, 0.3))
 	for k in 12:  # the middle line
 		draw_rect(Rect2(s.x * 0.5 - 1, 20 + k * 32, 2, 12), Pal.PAPER.darkened(0.2))
 	_back()
@@ -221,7 +229,7 @@ func _draw_town() -> void:
 	# the most you can bet, the goal
 	var nc: Array = game.next_cap()
 	var line := "YOU CAN BET UP TO " + money(game.bet_cap())
-	draw_rect(Rect2(0, s.y - 44, s.x, 44), Color(0, 0, 0, 0.45))
+	_box(Rect2(6, s.y - 46, s.x - 12, 42), Color(0.06, 0.05, 0.07, 0.8), Pal.GOLD.darkened(0.35), 8)
 	_mid(s.y - 40, line, Pal.PAPER)
 	if not nc.is_empty():
 		_mid(s.y - 28, "WIN %d MORE BETS: UP TO %s" % [nc[0] - game.bet_wins, money(nc[1])], Pal.PAPER_DARK)
@@ -233,10 +241,19 @@ func _draw_place(id: String, r: Rect2) -> void:
 	var wall: Color = Color(0.85, 0.78, 0.62) if home else {"wood": Color(0.62, 0.42, 0.24), "metal": Color(0.62, 0.65, 0.72), "powered": Color(0.55, 0.3, 0.6)}[id]
 	var roof: Color = Color(0.7, 0.25, 0.2) if home else wall.darkened(0.4)
 	var body := Rect2(r.position.x, r.position.y + 16, r.size.x, r.size.y - 16)
-	draw_rect(Rect2(body.position + Vector2(3, 3), body.size), Pal.SHADOW)
+	draw_colored_polygon(PackedVector2Array([body.position + Vector2(4, body.size.y + 2), body.end + Vector2(6, 2), body.end + Vector2(6, -body.size.y + 4), body.position + Vector2(body.size.x, 2)]), Color(0, 0, 0, 0.25))  # its shadow
 	draw_rect(body, wall)
+	draw_rect(Rect2(body.position, Vector2(body.size.x, 2)), wall.lightened(0.25))
+	for side in [-1, 1]:  # windows
+		var wx: float = body.get_center().x + side * body.size.x * 0.3 - 5
+		var lit := Color(1.0, 0.9, 0.55) if home or game.is_open(id) else Color(0.35, 0.4, 0.5)
+		draw_rect(Rect2(wx, body.end.y - 15, 10, 9), Color(0.15, 0.12, 0.1))
+		draw_rect(Rect2(wx + 1, body.end.y - 14, 8, 7), lit)
+		draw_rect(Rect2(wx + 4.5, body.end.y - 14, 1, 7), Color(0.15, 0.12, 0.1))
 	draw_colored_polygon(PackedVector2Array([r.position + Vector2(-4, 17), r.position + Vector2(r.size.x * 0.5, 0), r.position + Vector2(r.size.x + 4, 17)]), roof)
+	draw_line(r.position + Vector2(-4, 17), r.position + Vector2(r.size.x * 0.5, 0), roof.lightened(0.25), 1.5)
 	draw_rect(Rect2(r.get_center().x - 7, r.end.y - 16, 14, 16), wall.darkened(0.5))  # the door
+	draw_circle(Vector2(r.get_center().x + 4, r.end.y - 8), 1.2, Pal.GOLD)
 	var name: String = "HOME" if home else Data.LEAGUES[id].name.replace(" LEAGUE", "")
 	_center(body, body.position.y + 4, name, Pal.INK)
 	var status := ""
@@ -252,13 +269,14 @@ func _draw_place(id: String, r: Rect2) -> void:
 	else:
 		status = "OPEN"
 		col = Color(0.15, 0.45, 0.15)
-	draw_rect(Rect2(body.position.x + 4, body.position.y + 15, body.size.x - 8, 11), Pal.PAPER)
+	var pill := Rect2(body.position.x + 6, body.position.y + 15, body.size.x - 12, 12)
+	_box(pill, Pal.PAPER, col.darkened(0.2), 6, false)
 	_center(body, body.position.y + 17, status, col)
 
 
 func _back() -> void:
 	var bb := menu_button()
-	draw_rect(bb, Color(0, 0, 0, 0.45))
+	_box(bb, Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.25), 6, false)
 	_text(bb.position + Vector2(4, 4), "< MENU", Pal.PAPER)
 
 
@@ -300,14 +318,18 @@ func _draw_bet(ev: Dictionary) -> void:
 		var r: Rect2 = rr[i]
 		var e: Dictionary = game.roster[ev.tops[i]]
 		var on: bool = game.pick == i
-		draw_rect(r, Pal.GOLD if on else Pal.PAPER_DARK)
-		draw_rect(r, Pal.INK, false, 1.0)
-		draw_rect(Rect2(r.position + Vector2(4, 4), Vector2(9, 9)), game.nodes[i].color)
-		_text(r.position + Vector2(17, 5), e.name, Pal.INK)
+		if on:
+			_box(r.grow(1.5), Color(0, 0, 0, 0), Pal.GOLD.lightened(0.3), 7, false, 2)
+		_box(r, Pal.GOLD if on else Pal.PAPER_DARK.lightened(0.15), Pal.INK.lerp(Pal.PAPER_DARK, 0.4), 6, false)
+		_box(Rect2(r.position + Vector2(4, 3.5), Vector2(10, 10)), game.nodes[i].color, Pal.INK, 5, false)
+		_text(r.position + Vector2(18, 5), e.name, Pal.INK)
 		var rec := "W%d  L%d" % [e.wins, e.losses]
 		_text(Vector2(r.position.x + 108, r.position.y + 5), rec, Pal.PENCIL)
 		var od := "x%.1f" % game.odds[i]
-		_text(Vector2(r.end.x - 5 - _w(od), r.position.y + 5), od, Pal.INK)
+		var ow := _w(od) + 10
+		var badge := Rect2(r.end.x - 4 - ow, r.position.y + 2.5, ow, 12)
+		_box(badge, Color(0.12, 0.1, 0.12), Pal.GOLD.darkened(0.2), 6, false)
+		_text(Vector2(badge.position.x + 5, r.position.y + 5), od, Pal.GOLD)
 	var sr := stake_rects()
 	_text(Vector2(pr.position.x + 8, sr[0].position.y + 0), "BET " + money(game.stake), Pal.INK)
 	_text(Vector2(pr.position.x + 8, sr[0].position.y + 9), "MAX " + money(game.bet_cap()), Pal.PENCIL)
@@ -404,7 +426,7 @@ func _draw_your_bet() -> void:
 
 func _draw_result() -> void:
 	var s := _size()
-	draw_rect(Rect2(0, s.y * 0.3, s.x, 76), Color(0, 0, 0, 0.6))
+	_box(Rect2(10, s.y * 0.3 - 4, s.x - 20, 80), Color(0.06, 0.05, 0.07, 0.85), Pal.GOLD, 10, true, 2)
 	if game.winner >= game.nodes.size():
 		return
 	var who: String = "A DRAW" if game.winner < 0 else game.nodes[game.winner].nick + " WINS"

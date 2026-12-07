@@ -234,6 +234,35 @@ with a fixed, nearly isometric camera.
 - Option 1 (Godot's own 3D physics for the spinning tops) not tried: kept
   as a test to swap in if wanted.
 
+## Martin, 2026-12-07 (true sim, look)
+- Build the full simulation as a different mode (TRUE SIM); the current
+  one stays as it is. The update button: just UPDATE. A general sweep of
+  the UI - it's all very basic; make it snazzier.
+
+## Built (after v0.22, not released) - MY CALLS
+- TRUE SIM (menu): THE PIT with every top a real 3D Jolt body - a solid
+  piece per blade (its outline, convex), the hub, the weight disc, the tip
+  (sharp: a small ball; ball; flat: a pad); mass with its ammo; centre of
+  mass low. Dropped in from above, spun for real (up to 50 radians a
+  second - slow enough a physics step for blades to hit), bouncing (0.45),
+  tip friction (sharp 0.12, ball 0.3, flat 0.7), spin slowing (angular
+  damping by tip). The one fake: the engine doesn't do a spinning top's
+  way of staying up, so a force holds it upright (60) and steadies it (6),
+  both by how much spin it has - slow, it wobbles and falls. The same pull
+  to the middle. Weapons still work: what they do is put into the bodies.
+  Out over the rim / fallen over / out of spin: out. Physics at 180 steps a
+  second (x the speed: each step stays small). Sparks where they clash.
+- UPDATE (not CHECK FOR UPDATES); UP TO DATE.
+- The look: rounded panels with a shadow and a light top edge; raised
+  buttons (a darker lip, a shine); rounded bars; titles with an outline and
+  a shadow. Menu: the name over a fading band with a gold rule, the buttons
+  on a dark card, TRUE SIM blue with 'REAL 3D PHYSICS' under it, a pill
+  UPDATE, the version bottom right. THE PIT: a dark top bar with a gold
+  line, your money in a pill; the town with lit windows, door knobs, roof
+  highlights, shadows, trees, status pills, a framed info panel; rounded
+  rows with the odds as badges, the picked one ringed in gold; the result
+  in a gold-framed banner.
+
 ## Built (v0.19) - MY CALLS
 - THE PIT shows only names over the tops (no spin bars).
 - Every owner always spins one way (half clockwise, half counter). The top
