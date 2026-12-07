@@ -210,7 +210,7 @@ func _setup_event() -> void:
 		var row := i / cols
 		var in_row := mini(cols, n - row * cols)
 		t.p = Vector2((col - (in_row - 1) * 0.5) * 2.6, (row - (rows - 1) * 0.5) * 2.4)
-		t.spin = 22.0
+		t.spin = 4.0  # (turning slowly while you look them over)
 		t.state = "idle"
 		nodes.append(t)
 	you = nodes[0]
