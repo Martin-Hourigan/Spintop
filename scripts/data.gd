@@ -161,6 +161,7 @@ const PATTERNS := ["classic", "solid", "two-tone", "stripes", "band", "dots", "c
 const PAINTED_PATTERNS := ["camo", "speckle", "check", "racing"]  # (painted on, over the whole ring)
 ## A paint's finish: dull, between, shiny (a clear coat), metal-flake.
 const FINISHES := ["matte", "satin", "gloss", "metallic"]
+const RUST := false  # rust patches on metal tops (off - kept in the code)
 const START_PAINT := {"color": 0, "color2": 9, "pattern": "classic", "icon": ""}
 ## Icons for the middle of the top, as little pictures ('#' filled).
 const ICONS := {

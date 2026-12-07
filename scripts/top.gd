@@ -238,7 +238,7 @@ func _build(look: Dictionary) -> void:
 		"stone":
 			ringmat.roughness = 0.95
 		"metal":
-			ringmat.metallic = 0.75 - look.get("rust", 0.0) * 0.45
+			ringmat.metallic = 0.75 - (look.get("rust", 0.0) * 0.45 if Data.RUST else 0.0)
 			ringmat.roughness = 0.22 + wear * 0.35
 		_:
 			match look.get("finish", "satin"):
@@ -788,7 +788,7 @@ static func ring_texture(look: Dictionary) -> ImageTexture:
 		var r := rng.randf_range(1.0, 2.2)
 		_blob(img, rng, at + Vector2(-0.6, -0.6), r + 0.6, img.get_pixel(int(at.x) % n, int(at.y) % n).lightened(0.25))
 		_blob(img, rng, at, r, img.get_pixel(int(at.x) % n, int(at.y) % n).darkened(0.3))
-	if mat == "metal":  # rust
+	if mat == "metal" and Data.RUST:  # rust (off: it didn't look right)
 		var rust: float = look.get("rust", 0.0)
 		for k in int(rust * 14):
 			var at := Vector2(rng.randf() * n, rng.randf() * n)
