@@ -4,18 +4,23 @@ extends RefCounted
 ## (brutes charge, cowards keep away, the lazy drift, show-offs dash, wobblers
 ## wobble, the steady just spin). They clash (spikes hit harder, heavy ones
 ## shove, spinning opposite ways they grind), knock each other over the edge
-## or spin down and topple. Now and then something daft happens (a pigeon
+## or spin down and topple. Three ways out: knocked over the edge - it drops
+## whole into the moat round the pit; battered till it can't take any more -
+## it SHATTERS into its parts (body shards, its cap, its tip, its spikes);
+## run out of spin - it topples over. Now and then something daft happens (a pigeon
 ## wanders in, someone sneezes, a coin's thrown). A commentator calls it.
 ## Last one spinning wins.
 
-const R := 92.0  # the pit's radius (px)
+const R := 82.0  # the pit's radius (px)
+const MOAT := 14.0  # the moat round it (then the cage, then the crowd)
 const PULL := 0.55  # the slope: towards the middle, per px out
 const DRAG := 0.55
 const OUT_SPEED := 70.0  # over the edge faster than this: out
 const TIME := 45.0
 
 var rng := RandomNumberGenerator.new()
-var tops: Array = []  # {e, p, v, spin, max_spin, r, reach, m, angle, state (in, out, down), fly, lean, look, hide, dash}
+var tops: Array = []  # {e, p, v, spin, max_spin, hp, max_hp, r, reach, m, angle, state (in, out, down, broken), fly, lean, look, dash, drop}
+var pieces: Array = []  # what's left of the ones that shattered: {kind, p, v, a, av, col, size, moat}
 var t := 0.0
 var lines: Array = []  # the commentary: [text, age]
 var sparks: Array = []  # [p, v, life]
@@ -39,9 +44,10 @@ func setup(entries: Array, seed_value: int) -> void:
 		var r: float = e.r
 		var max_spin: float = 100.0 * e.stamina
 		var launched := rng.randf_range(0.75, 1.0) * max_spin
+		var max_hp: float = 45.0 + 35.0 * e.weight  # how much it takes (the heavy ones, more)
 		tops.append({
 			"e": e, "p": Vector2(cos(a), sin(a)) * (R - 18.0), "v": Vector2(-sin(a), cos(a)) * 40.0 * e.dir - Vector2(cos(a), sin(a)) * 10.0,
-			"spin": launched, "max_spin": max_spin, "r": r, "reach": r + e.spike_len * minf(1.0, e.spikes / 3.0),
+			"spin": launched, "max_spin": max_spin, "hp": max_hp, "max_hp": max_hp, "drop": Vector2.ZERO, "r": r, "reach": r + e.spike_len * minf(1.0, e.spikes / 3.0),
 			"m": (r / 12.0) * (r / 12.0) * e.weight, "angle": rng.randf() * TAU, "state": "in", "fly": 0.0,
 			"lean": 0.0, "look": Vector2.RIGHT, "dash": rng.randf_range(1.0, 3.0), "z": 0.0,
 		})
@@ -59,12 +65,8 @@ func alive() -> Array:
 
 
 func step(dt: float) -> void:
-	if ended:  # (the ones knocked out still fly off)
-		for o in tops:
-			if o.state == "out":
-				o.fly += dt
-				o.p += o.v * dt
-				o.z += dt * 90.0
+	if ended:  # (the ones knocked out still drop, the pieces still skid)
+		_fallen(dt)
 		_fx(dt)
 		return
 	t += dt
@@ -87,12 +89,53 @@ func step(dt: float) -> void:
 			say("%s WINS!" % best.e.name if left.size() == 1 else "TIME! %s SPINS LONGEST!" % best.e.name)
 
 
-func _physics(h: float) -> void:
+## The ones out of it: dropping into the moat; the pieces of the shattered
+## skidding to a stop (over the edge: into the moat too).
+func _fallen(h: float) -> void:
 	for o in tops:
 		if o.state == "out":
 			o.fly += h
-			o.p += o.v * h
-			o.z += h * 90.0  # (up and away)
+			o.p = o.p.lerp(o.drop, minf(1.0, h * 10.0))
+			o.angle += h * 4.0 * maxf(0.0, 1.0 - o.fly * 2.0)
+	for pc in pieces:
+		if pc.moat:
+			continue
+		pc.p += pc.v * h
+		pc.v *= exp(-2.8 * h)
+		pc.a += pc.av * h
+		pc.av *= exp(-2.0 * h)
+		if pc.p.length() > R:
+			pc.moat = true
+			pc.p = pc.p.normalized() * (R + rng.randf_range(2.0, MOAT - 2.0))
+
+
+## Battered past what it can take: in bits - its body in shards, its cap,
+## its tip, its spikes.
+func _shatter(o: Dictionary, away: Vector2) -> void:
+	o.state = "broken"
+	var base: Vector2 = o.v * 0.4 + away * 30.0
+	var col := Color(o.e.color)
+	for k in 4:
+		var a: float = o.angle + TAU * k / 4.0
+		pieces.append({"kind": "shard", "p": o.p + Vector2(cos(a), sin(a)) * o.r * 0.4, "v": base + Vector2(cos(a), sin(a)) * rng.randf_range(40, 100),
+			"a": a, "av": rng.randf_range(-12, 12), "col": col, "size": o.r, "moat": false})
+	pieces.append({"kind": "cap", "p": o.p, "v": base + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(20, 60),
+		"a": 0.0, "av": rng.randf_range(-6, 6), "col": col, "size": o.r * 0.45, "moat": false})
+	pieces.append({"kind": "tip", "p": o.p, "v": base + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(50, 120),
+		"a": 0.0, "av": rng.randf_range(-20, 20), "col": col.darkened(0.5), "size": 2.5, "moat": false})
+	for k in mini(o.e.spikes, 6):
+		var a2: float = o.angle + TAU * k / maxf(1.0, o.e.spikes)
+		pieces.append({"kind": "spike", "p": o.p + Vector2(cos(a2), sin(a2)) * o.r, "v": base + Vector2(cos(a2), sin(a2)) * rng.randf_range(60, 130),
+			"a": a2, "av": rng.randf_range(-25, 25), "col": col.darkened(0.35), "size": o.e.spike_len + 2.0, "moat": false})
+	for k in 14:
+		sparks.append([o.p, Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40, 120), rng.randf_range(0.3, 0.6)])
+	say(_pick(["%s SMASHES TO BITS!", "%s FALLS APART!", "PIECES OF %s EVERYWHERE!"]) % o.e.name)
+
+
+func _physics(h: float) -> void:
+	_fallen(h)
+	for o in tops:
+		if o.state == "out" or o.state == "broken":
 			continue
 		if o.state == "down":
 			o.v *= exp(-4.0 * h)
@@ -139,9 +182,10 @@ func _physics(h: float) -> void:
 		if d > R - o.r:
 			var n: Vector2 = o.p / d
 			var out: float = o.v.dot(n)
-			if out > OUT_SPEED:
+			if out > OUT_SPEED:  # over the edge: down into the moat
 				o.state = "out"
-				say(_pick(["%s IS OUT OF THE PIT!", "%s FLIES INTO THE CROWD!", "BYE BYE, %s!"]) % o.e.name)
+				o.drop = n * (R + MOAT * 0.5)
+				say(_pick(["%s IS OUT OF THE PIT!", "%s TUMBLES INTO THE MOAT!", "SPLOSH! %s'S IN THE MOAT!"]) % o.e.name)
 				continue
 			o.p = n * (R - o.r)
 			if out > 0.0:
@@ -196,9 +240,16 @@ func _clash(a: Dictionary, b: Dictionary) -> void:
 	a.v += side * b.e.dir * 15.0 * b.spin / b.max_spin
 	b.v -= side * a.e.dir * 15.0 * a.spin / a.max_spin
 	var hard := closing * 0.05 + (kick_a + kick_b) * 0.02
-	a.spin -= (2.0 + hard * 2.0) * b.e.atk * spike_b * grind * sqrt(b.m / a.m)
-	b.spin -= (2.0 + hard * 2.0) * a.e.atk * spike_a * grind * sqrt(a.m / b.m)
+	a.spin -= 0.6 * (2.0 + hard * 2.0) * b.e.atk * spike_b * grind * sqrt(b.m / a.m)
+	b.spin -= 0.6 * (2.0 + hard * 2.0) * a.e.atk * spike_a * grind * sqrt(a.m / b.m)
 	var at: Vector2 = (a.p + b.p) * 0.5
+	# and it does damage: battered past what it can take, it shatters
+	a.hp -= (2.0 + hard * 2.0) * b.e.atk * spike_b * grind * sqrt(b.m / a.m)
+	b.hp -= (2.0 + hard * 2.0) * a.e.atk * spike_a * grind * sqrt(a.m / b.m)
+	if a.hp <= 0.0:
+		_shatter(a, -n)
+	if b.hp <= 0.0:
+		_shatter(b, n)
 	for k in clampi(int(hard * 3.0), 3, 12):
 		sparks.append([at, Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(30, 90), rng.randf_range(0.2, 0.45)])
 	if hard > 2.5 and _once(a, "slam", 2.5):

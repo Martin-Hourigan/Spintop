@@ -79,9 +79,14 @@ func _ready() -> void:
 		npcs.append({"p": Vector2(rng.randf_range(30, 186), rng.randf_range(270, 320)), "to": Vector2.ZERO, "wait": rng.randf(),
 			"color": Color.from_hsv(rng.randf(), 0.5, 0.8), "line": "", "say_t": 0.0})
 	for k in 70:
-		crowd.append([rng.randf() * TAU, rng.randf_range(Sim.R + 9, Sim.R + 22), Color.from_hsv(rng.randf(), 0.4, rng.randf_range(0.5, 0.9)), rng.randf() * TAU])
+		crowd.append([rng.randf() * TAU, rng.randf_range(Sim.R + Sim.MOAT + 8, Sim.R + Sim.MOAT + 22), Color.from_hsv(rng.randf(), 0.4, rng.randf_range(0.5, 0.9)), rng.randf() * TAU])
 	_reveal()
 	_follow(true)
+	if "--watch-ffa" in OS.get_cmdline_args():  # (screenshots: straight into a free-for-all)
+		event = 2
+		just_watch()
+		if "--shatter" in OS.get_cmdline_args():  # (and one in bits at once)
+			sim._shatter(sim.tops[0], Vector2.RIGHT)
 
 
 func new_game() -> void:
@@ -713,9 +718,9 @@ static func money(n: int) -> String:
 
 ## A top seen from above: its spikes and body (turned by `angle`), its
 ## pattern, a cap with its eyes (they don't spin: they look where it's going).
-func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2.RIGHT, lean := 0.0, state := "in", alpha := 1.0) -> void:
-	var col := Color(e.color)
-	var col2 := Color(e.color2)
+func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2.RIGHT, lean := 0.0, state := "in", alpha := 1.0, dim := 0.0) -> void:
+	var col := Color(e.color).lerp(Color(0.3, 0.3, 0.33), dim)
+	var col2 := Color(e.color2).lerp(Color(0.3, 0.3, 0.33), dim)
 	col.a = alpha
 	col2.a = alpha
 	var r: float = e.r * k
@@ -725,7 +730,11 @@ func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2
 	draw_set_transform(c, 0.0, squash)
 	draw_circle(Vector2(1.5, 3.0) * k / squash, r * 1.05, Color(0, 0, 0, 0.3 * alpha))  # its shadow
 	var spikes: int = e.spikes
-	if spikes > 0:
+	if spikes == 1:  # one spike: a single point sticking out
+		var a1 := angle
+		var len1: float = e.spike_len * k
+		draw_colored_polygon(PackedVector2Array([Vector2(cos(a1 - 0.5), sin(a1 - 0.5)) * r, Vector2(cos(a1), sin(a1)) * (r + len1), Vector2(cos(a1 + 0.5), sin(a1 + 0.5)) * r]), col.darkened(0.35))
+	elif spikes > 1:
 		var pts := PackedVector2Array()
 		var len: float = e.spike_len * k
 		for s in spikes * 2:
@@ -1084,8 +1093,12 @@ func _draw_hall() -> void:
 		var a: float = c[0]
 		var bob := sin(Time.get_ticks_msec() / 200.0 + c[3]) * 0.8
 		draw_circle(pc + Vector2(cos(a), sin(a) * 0.8) * 46.0 + Vector2(0, bob), 3.5, c[2])
-	draw_circle(pc, 38, Color(0.3, 0.22, 0.15))
-	draw_circle(pc, 35, Color(0.78, 0.7, 0.55))
+	draw_circle(pc, 40, Color(0.22, 0.2, 0.24))
+	draw_circle(pc, 38, Color(0.06, 0.05, 0.08))
+	draw_circle(pc, 34, Color(0.45, 0.35, 0.24))
+	draw_circle(pc, 33, Color(0.78, 0.7, 0.55))
+	for k in 24:
+		draw_circle(pc + Vector2(cos(TAU * k / 24.0), sin(TAU * k / 24.0)) * 39, 0.9, Color(0.72, 0.74, 0.78))
 	draw_arc(pc, 22, 0.0, TAU, 24, Color(0.68, 0.6, 0.46), 1.0)
 	var tt := Time.get_ticks_msec() / 1000.0
 	if card.size() > event:
@@ -1207,23 +1220,42 @@ func _draw_watch() -> void:
 		var at: Vector2 = c + Vector2(cos(a), sin(a)) * cr[1] + Vector2(0, jump)
 		draw_circle(at + Vector2(0, 3), 4.0, cr[2].darkened(0.3))
 		draw_circle(at, 3.0, Color(0.95, 0.8, 0.65))
-	draw_circle(c, Sim.R + 5, Color(0.3, 0.22, 0.15))
+	# the cage's floor ring, the moat (dark, a long way down), the pit's lip, the pit
+	draw_circle(c, Sim.R + Sim.MOAT + 4, Color(0.22, 0.2, 0.24))
+	draw_circle(c, Sim.R + Sim.MOAT, Color(0.06, 0.05, 0.08))
+	draw_arc(c, Sim.R + Sim.MOAT - 1.5, 0.0, TAU, 60, Color(0.14, 0.12, 0.16), 2.0)
+	draw_circle(c, Sim.R + 2, Color(0.45, 0.35, 0.24))
 	draw_circle(c, Sim.R, Color(0.82, 0.74, 0.58))
 	for rr in [0.33, 0.66]:
 		draw_arc(c, Sim.R * rr, 0.0, TAU, 40, Color(0.72, 0.64, 0.5), 1.0)
+	if sim != null:
+		for o in sim.tops:  # in the moat: lying there, in the dark
+			if o.state == "out":
+				var k: float = maxf(0.55, 1.0 - o.fly * 1.5) * minf(1.0, 9.0 / o.e.r)
+				draw_top(c + o.p, o.e, k, o.angle, o.look, 0.0, "down" if o.fly > 0.2 else "in", 1.0, minf(0.55, o.fly * 2.0))
+		for pc in sim.pieces:
+			if pc.moat:
+				_draw_piece(c, pc, 0.5)
+	# the cage: posts, mesh between
+	var cage := Sim.R + Sim.MOAT + 2
+	draw_arc(c, cage, 0.0, TAU, 72, Color(0.6, 0.62, 0.66, 0.55), 1.0)
+	draw_arc(c, cage + 1.5, 0.0, TAU, 72, Color(0.6, 0.62, 0.66, 0.35), 1.0)
+	for k2 in 36:
+		var ang := TAU * k2 / 36.0
+		draw_circle(c + Vector2(cos(ang), sin(ang)) * cage, 1.6 if k2 % 3 == 0 else 0.9, Color(0.72, 0.74, 0.78))
 	if sim == null:
 		return
-	for o in sim.tops:  # the fallen first, the spinning over them
+	for pc in sim.pieces:  # the bits of the shattered, in the pit
+		if not pc.moat:
+			_draw_piece(c, pc, 0.0)
+	for o in sim.tops:  # the toppled, greyed (out of it), the spinning over them
 		if o.state == "down":
-			draw_top(c + o.p, o.e, 1.0, o.angle, o.look, 0.0, "down")
+			draw_top(c + o.p, o.e, 1.0, o.angle, o.look, 0.0, "down", 1.0, 0.5)
 	for o in sim.tops:
 		if o.state == "in":
 			var wob: float = o.lean * 4.0
 			var off := Vector2(sin(sim.t * 9.0 + o.angle), cos(sim.t * 7.0)) * wob
 			draw_top(c + o.p + off, o.e, 1.0, o.angle, o.look, o.lean)
-	for o in sim.tops:  # flying out: up, bigger, gone
-		if o.state == "out" and o.fly < 1.2:
-			draw_top(c + o.p - Vector2(0, o.z), o.e, 1.0 + o.fly * 0.8, o.angle + o.fly * 12.0, o.look, 0.0, "in", clampf(1.2 - o.fly, 0.0, 1.0))
 	if not sim.pigeon.is_empty():
 		var pg: Vector2 = c + sim.pigeon.p
 		var step := sin(Time.get_ticks_msec() / 80.0) * 1.0
@@ -1238,8 +1270,8 @@ func _draw_watch() -> void:
 		draw_arc(c + sim.coin.p, 3.5, 0.0, TAU, 10, Color(0.7, 0.5, 0.15), 0.8)
 	for sp in sim.sparks:
 		draw_circle(c + sp[0], 1.3, Color(1.0, 0.9, 0.5, clampf(sp[2] * 3.0, 0.0, 1.0)))
-	for o in sim.tops:  # names (not the ones that have gone)
-		if o.state != "out":
+	for o in sim.tops:  # names (the ones still in it)
+		if o.state == "in":
 			var nm: String = o.e.name
 			var is_mine: bool = (not bet.is_empty() and sim.tops.find(o) == bet.slot) or o.e.get("mine", false)
 			var at: Vector2 = c + o.p - Vector2(w(nm) * 0.5, o.r + 15)
@@ -1259,6 +1291,34 @@ func _draw_watch() -> void:
 	text(Vector2(8, 360), line, Color(0.9, 0.9, 0.95))
 	if mode == "watch":
 		button(fast_rect(), "x3" if fast else ">>", Color(1.0, 0.78, 0.3) if fast else Color(0.75, 0.72, 0.68))
+
+
+## A piece of a shattered top: a shard of its body, its cap (eyes crossed),
+## its tip, a spike.
+func _draw_piece(c: Vector2, pc: Dictionary, dim: float) -> void:
+	var col: Color = pc.col.lerp(Color(0.2, 0.2, 0.24), dim)
+	var at: Vector2 = c + pc.p
+	draw_set_transform(at, pc.a, Vector2.ONE)
+	match pc.kind:
+		"shard":  # a quarter of the body
+			var pts := PackedVector2Array([Vector2.ZERO])
+			for k in 5:
+				var a := -0.8 + 1.6 * k / 4.0
+				pts.append(Vector2(cos(a), sin(a)) * pc.size * 0.75)
+			draw_colored_polygon(pts, col)
+			draw_polyline(pts, col.darkened(0.45), 1.0)
+		"cap":
+			draw_circle(Vector2.ZERO, pc.size, Color(0.97, 0.95, 0.9).lerp(Color(0.3, 0.3, 0.33), dim))
+			var er: float = maxf(1.4, pc.size * 0.35)
+			for side in [-1, 1]:
+				var e := Vector2(side * pc.size * 0.45, 0)
+				draw_line(e + Vector2(-er, -er) * 0.7, e + Vector2(er, er) * 0.7, Color(0.1, 0.08, 0.08), 1.0)
+				draw_line(e + Vector2(-er, er) * 0.7, e + Vector2(er, -er) * 0.7, Color(0.1, 0.08, 0.08), 1.0)
+		"tip":
+			draw_colored_polygon(PackedVector2Array([Vector2(-pc.size, -pc.size * 0.6), Vector2(pc.size * 1.4, 0), Vector2(-pc.size, pc.size * 0.6)]), col)
+		"spike":
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -1.6), Vector2(pc.size, 0), Vector2(0, 1.6)]), col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_result() -> void:

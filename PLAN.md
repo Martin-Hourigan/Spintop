@@ -442,3 +442,18 @@ All MY CALLS (scripts/spin_town.gd; spincity.gd):
   - WORKBENCH: pick a body + tip (+ ring) and build. You hold one top; a new one replaces it. Personality is random.
   - SLEEP.
 - **Your top:** the BOOKIE offers ENTER YOUR TOP ($10). It takes the last top's place in that fight. A win pays a purse: $40 for a duel, $80 for a free-for-all. You can bet on it too, and it has its own record and form.
+
+### SPIN CITY v0.28: ways out, clearer
+Martin (2026-12-08):
+- Defeated tops should be clearer; going over the edge and flying up was confusing.
+- Wanted a moat between the pit and a cage, with the crowd behind.
+- Knocked out = falls whole; beaten by damage = breaks into its component parts.
+Done (MY CALLS on the details):
+- **Arena layout:** pit (R 82) → moat (14 px, dark) → cage (posts + mesh) → crowd.
+- **Over the edge** fast: drops whole into the moat and lies there, shrunk and darkened.
+- **Damage:** tops now have HP separate from spin (45 + 35 x weight). Clashes take HP, and spin at 0.6x the old amount.
+  - At 0 HP it SHATTERS: 4 body shards, the cap (crossed eyes), the tip, up to 6 spikes. Pieces skid; over the edge they drop into the moat.
+- **Ran out of spin:** topples with crossed eyes, greyed out.
+- **Name tags:** only on tops still in.
+- **Bug fix:** a top with exactly 1 spike now draws its spike (it was an invalid 2-point shape).
+- **Screenshot flags:** --watch-ffa [--shatter].
