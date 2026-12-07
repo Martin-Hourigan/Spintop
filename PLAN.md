@@ -397,3 +397,24 @@ with a fixed, nearly isometric camera.
 ## Open
 - Tilt the phone to tilt the arena (offered, not built).
 - Sounds; more gear and enemies; a map with choices; arenas.
+
+## SPIN CITY (v0.26, a new menu mode; everything else left as it was)
+Martin (2026-12-08): build a horsey-game-style betting mode as if fresh -
+"a little area you move around", duels and free-for-alls, full assumptions.
+All MY CALLS (scripts/spincity.gd, spin_roster.gd, spin_sim.gd; tests/spincity.gd):
+- 2D, seen from above. A neon betting hall: tap to walk the kid about -
+  BOOKIE (bet on the next fight or just watch), FORM board (everyone's record,
+  last five), THE PIT (watch the next one), HOME (sleep: a new day, $10
+  pocket money; the rest of today's fights go on without you). Two regulars
+  wander about; tap one for a daft line.
+- 16 generated tops with silly names, googly-eyed caps, colours/patterns,
+  size, spikes, weight, stamina, hits, grip, a personality (brute charges,
+  coward runs, lazy drifts, show-off dashes, wobbler wobbles, steady circles;
+  eyes give it away 70% of the time), a mood each day.
+- 5 fights a day: duel, duel, free-for-all (4-6), duel, free-for-all.
+  Odds from form (record + last five), 12% bookie's cut; stakes -5/-1/+1/+5/ALL.
+- Fights: sloped round pit, clashes (spikes, weight, opposite spins grind),
+  ring-outs into the crowd, topples, pigeon / sneeze / coin mishaps,
+  commentary box, x3 speed. Last one spinning wins (45 s: longest spin).
+- $100 start, goal $1,000 for a top of your own (just a message so far).
+  Testing mode: $100,000, own save.
