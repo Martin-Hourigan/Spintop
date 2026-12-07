@@ -9,6 +9,9 @@ var fails := 0
 
 
 func _initialize() -> void:
+	create_timer(90.0).timeout.connect(func():  # (a broken script mustn't hang it)
+		print("TIMED OUT")
+		quit(1))
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	_run.call_deferred()
