@@ -50,6 +50,12 @@ var drop_v := 0.0
 var drop_wait := 0.0
 var ground = null  # what it spins on (height / slope / normal at a point); none: the bowl
 var slope_pull := 1.0  # how hard slopes pull it (x gravity)
+var grip := Data.GRIP  # its tip's grip on the bowl (slows it)
+var spin_loss := Data.SPIN_LOSS  # spin lost over time, x its drain (0: only hits take spin)
+var centre_pull := 0.0  # a pull to the middle of the bowl (THE PIT: so tops always meet)
+var tip_kind := "ball"
+var base_mass := 1.0  # its weight without what it's carrying
+var ammo := {}  # weapon -> shots left (empty: no limit)
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
 var _casting := true  # the sun's shadow on (off while it's up: the one under it shows where it lands)
 var _rb: RigidBody3D  # stopped / knocked out: the body physics moves
@@ -76,6 +82,9 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 	team = p_team
 	nick = p_nick
 	mass = look.mass
+	base_mass = mass
+	grip = look.get("grip", Data.GRIP)
+	ammo = {}
 	drain = look.drain
 	drive = look.drive
 	max_spin = look.spin
@@ -148,15 +157,23 @@ func _build(look: Dictionary) -> void:
 	var steel := Color(0.78, 0.79, 0.84)
 	var dark := Color(0.16, 0.16, 0.19)
 	# the tip: a cone, a ball on the end
-	var tip := CylinderMesh.new()
+	tip_kind = look.get("tip", "ball")
+	var tip := CylinderMesh.new()  # the tip: sharp (a point), ball (a ball on the end), flat (a wide flat end)
 	tip.top_radius = 0.15
-	tip.bottom_radius = 0.035
+	tip.bottom_radius = {"sharp": 0.008, "ball": 0.035, "flat": 0.11}.get(tip_kind, 0.035)
 	tip.height = 0.22
 	_add(tip, Vector3(0, 0.13, 0), steel, true)
-	var ball := SphereMesh.new()
-	ball.radius = 0.045
-	ball.height = 0.09
-	_add(ball, Vector3(0, 0.035, 0), steel, true)
+	if tip_kind == "ball":
+		var ball := SphereMesh.new()
+		ball.radius = 0.045
+		ball.height = 0.09
+		_add(ball, Vector3(0, 0.035, 0), steel, true)
+	elif tip_kind == "flat":
+		var pad := CylinderMesh.new()
+		pad.top_radius = 0.11
+		pad.bottom_radius = 0.12
+		pad.height = 0.03
+		_add(pad, Vector3(0, 0.015, 0), Color(0.15, 0.15, 0.17))
 	# the weight: a metal disc with a rounded edge
 	var disc := CylinderMesh.new()
 	var rim: float = look.get("rim", 0.5)  # weight out at the rim: a wider, thinner disc
@@ -292,47 +309,54 @@ func _build(look: Dictionary) -> void:
 		gr.rings = 48
 		_add(gr, Vector3(0, ring_y - 0.06, 0), Color(0.62, 0.64, 0.7), true)
 	_into = _hub
-	# the weapons and combos, each its own look: missiles a launch tube in the
-	# middle (barrage: three); rapid a three-barrelled gun (front right);
-	# homing a little dish (back right); laser a lens (back left)
+	# the weapons and combos on the hub (it faces its target, +z): mortar tubes
+	# either side, angled up (barrage: one at the back too); the gun out the
+	# front; the laser's lens front left (pulse: three across the front); the
+	# homing dish at the back. Markers where things come out.
 	var has := func(ids: Array) -> bool:
 		for id in ids:
 			if lv(id) > 0:
 				return true
 		return false
-	if has.call(["missiles", "hunters", "skylaser"]):
-		_tube(Vector3(0, top_y, 0), dark)
+	if has.call(["missiles", "hunters", "skylaser", "barrage"]):
+		for side in [-1, 1]:
+			_mortar(Vector3(side * 0.27, top_y, 0.0), side, dark, "tube_l" if side < 0 else "tube_r")
 	if has.call(["barrage"]):
-		for k in 3:
-			var ta := TAU * k / 3.0
-			_tube(Vector3(cos(ta) * 0.12, top_y, sin(ta) * 0.12), dark)
+		_mortar(Vector3(0, top_y, -0.27), 0, dark, "tube_b")
 	if has.call(["skylaser"]):
-		_lens(Vector3(0, top_y + 0.22, 0), 0.045)
+		_lens(Vector3(0, top_y + 0.1, 0.12), 0.045)
 	if has.call(["rapid", "seekers"]):
-		_gun(Vector3(0.22, top_y + 0.04, 0.22), dark)
+		_gun(Vector3(0.0, top_y + 0.04, 0.2), dark)
+		_mark("muzzle", Vector3(0.0, top_y + 0.04, 0.47))
 	if has.call(["homing", "seekers", "hunters", "chain"]):
-		_dish(Vector3(0.24, top_y + 0.02, -0.2), dark)
+		_dish(Vector3(0.0, top_y + 0.02, -0.25), dark)
+		_mark("dish", Vector3(0.0, top_y + 0.15, -0.23))
 	if has.call(["laser", "chain"]):
 		var house := CylinderMesh.new()
-		house.top_radius = 0.07
-		house.bottom_radius = 0.09
-		house.height = 0.08
-		_add(house, Vector3(-0.22, top_y, -0.22), dark, true)
-		_lens(Vector3(-0.22, top_y + 0.05, -0.22), 0.055)
+		house.top_radius = 0.06
+		house.bottom_radius = 0.075
+		house.height = 0.1
+		var hn := _add(house, Vector3(-0.15, top_y + 0.04, 0.2), dark, true)
+		hn.rotation.x = PI * 0.5
+		_lens(Vector3(-0.15, top_y + 0.04, 0.26), 0.05)
+		_mark("lens", Vector3(-0.15, top_y + 0.04, 0.3))
 	if has.call(["chain"]):
 		var coil := TorusMesh.new()
-		coil.inner_radius = 0.08
-		coil.outer_radius = 0.11
-		_add(coil, Vector3(-0.22, top_y + 0.03, -0.22), Color(1.0, 0.45, 0.9))
-	if has.call(["pulse"]):  # three small lenses in a row
+		coil.inner_radius = 0.07
+		coil.outer_radius = 0.1
+		var cn := _add(coil, Vector3(-0.15, top_y + 0.04, 0.17), Color(1.0, 0.45, 0.9))
+		cn.rotation.x = PI * 0.5
+	if has.call(["pulse"]):  # three small lenses across the front
 		for k in 3:
+			var at := Vector3(-0.12 + k * 0.12, top_y + 0.03, 0.22)
 			var house2 := CylinderMesh.new()
-			house2.top_radius = 0.045
-			house2.bottom_radius = 0.055
-			house2.height = 0.06
-			var at := Vector3(-0.3 + k * 0.1, top_y, -0.2)
-			_add(house2, at, dark, true)
-			_lens(at + Vector3(0, 0.04, 0), 0.035)
+			house2.top_radius = 0.04
+			house2.bottom_radius = 0.05
+			house2.height = 0.08
+			var h2 := _add(house2, at, dark, true)
+			h2.rotation.x = PI * 0.5
+			_lens(at + Vector3(0, 0, 0.05), 0.032)
+		_mark("lens", Vector3(0.0, top_y + 0.03, 0.3))
 	if lv("magnet") > 0:
 		var arch := TorusMesh.new()  # stood on end, half in the hub: a horseshoe
 		arch.inner_radius = 0.06
@@ -351,16 +375,16 @@ func _build(look: Dictionary) -> void:
 		can.top_radius = 0.09
 		can.bottom_radius = 0.1
 		can.height = 0.1
-		_add(can, Vector3(0.0, top_y + 0.02, -0.34), dark, true)
+		_add(can, Vector3(0.22, top_y + 0.02, -0.22), dark, true)
 		var lid := SphereMesh.new()
 		lid.radius = 0.09
 		lid.height = 0.06
 		lid.is_hemisphere = true
-		_add(lid, Vector3(0.0, top_y + 0.07, -0.34), Color(0.3, 0.3, 0.34), true)
+		_add(lid, Vector3(0.22, top_y + 0.07, -0.22), Color(0.3, 0.3, 0.34), true)
 		var light := SphereMesh.new()
 		light.radius = 0.025
 		light.height = 0.05
-		var lt := _add(light, Vector3(0.0, top_y + 0.13, -0.34), Color(1.0, 0.2, 0.2))
+		var lt := _add(light, Vector3(0.22, top_y + 0.13, -0.22), Color(1.0, 0.2, 0.2))
 		var ltm: StandardMaterial3D = lt.material_override
 		ltm.emission_enabled = true
 		ltm.emission = Color(1.0, 0.1, 0.1)
@@ -482,9 +506,11 @@ func step(dt: float) -> void:
 	if sf < 0.3:  # slow: it wobbles about
 		acc += Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (0.3 - sf) * 14.0
 	v += acc * dt
-	v *= exp(-(Data.GRIP * 0.8 + Data.AIR) * dt)
+	if centre_pull > 0.0 and p.length() > 0.1:
+		acc -= p.normalized() * centre_pull
+	v *= exp(-(grip * 0.8 + Data.AIR) * dt)
 	p += v * dt
-	spin -= (drain + v.length() * Data.SPEED_DRAIN) * Data.SPIN_LOSS * dt
+	spin -= (drain + v.length() * Data.SPEED_DRAIN) * spin_loss * dt
 	if spin <= 0.0:
 		topple()
 
@@ -578,6 +604,73 @@ static func _speckle_tex() -> ImageTexture:
 				img.set_pixel(x, y, Color(v, v, v))
 		_stone = ImageTexture.create_from_image(img)
 	return _stone
+
+
+## Its weapons loaded (THE PIT): so many shots each, each weighing something -
+## it's heavier going in, lighter as it fires.
+func load_ammo() -> void:
+	ammo = {}
+	for id in gear:
+		if Data.AMMO.has(id):
+			ammo[id] = int(Data.AMMO[id][0])
+	reweigh()
+
+
+func reweigh() -> void:
+	mass = base_mass
+	for id in ammo:
+		mass += ammo[id] * Data.AMMO[id][1]
+
+
+## Whether it's any shots left for this (no limit: yes).
+func has_ammo(id: String) -> bool:
+	return ammo.is_empty() or not ammo.has(id) or ammo[id] > 0
+
+
+## A shot of this gone (lighter now).
+func use_ammo(id: String, n := 1) -> void:
+	if ammo.has(id):
+		ammo[id] = maxi(0, ammo[id] - n)
+		reweigh()
+
+
+## Where something comes out (a marker on the hub: "muzzle", "lens", "dish",
+## "tube_l", "tube_r", "tube_b"); none: the middle of the top.
+func muzzle(name: String) -> Vector3:
+	var base := Vector3(p.x, height_at(p), p.y)
+	var n := _hub.get_node_or_null(name) if _hub else null
+	if n:  # (where it is on the hub, the hub turned the way it's facing)
+		return base + Basis(Vector3.UP, face_yaw) * (n.position * Data.TOP_SCALE * size)
+	return base + Vector3(0, 0.6 * size, 0)
+
+
+func has_muzzle(name: String) -> bool:
+	return _hub != null and _hub.get_node_or_null(name) != null
+
+
+func _mark(name: String, at: Vector3) -> void:
+	var m := Node3D.new()
+	m.name = name
+	m.position = at
+	_hub.add_child(m)
+
+
+## A mortar tube on the hub, leaning out to its side (0: back) and up.
+func _mortar(at: Vector3, side: int, dark: Color, mark: String) -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.055
+	tube.bottom_radius = 0.065
+	tube.height = 0.2
+	var tn := _add(tube, at + Vector3(0, 0.08, 0), dark, true)
+	var lean := Vector3(side * 0.4, 0.0, 0.0) if side != 0 else Vector3(0, 0, 0.4)
+	tn.rotation = Vector3(-lean.z, 0, -lean.x)
+	var mouth := CylinderMesh.new()
+	mouth.top_radius = 0.04
+	mouth.bottom_radius = 0.04
+	mouth.height = 0.01
+	var mn := _add(mouth, at + Vector3(0, 0.08, 0) + tn.basis.y * 0.1, Color(1.0, 0.55, 0.2))
+	mn.rotation = tn.rotation
+	_mark(mark, at + Vector3(0, 0.08, 0) + tn.basis.y * 0.12)
 
 
 ## The hub turns to face this way (on the bowl, x/z).

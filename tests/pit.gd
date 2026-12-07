@@ -25,148 +25,161 @@ func frames(n: int) -> void:
 		await process_frame
 
 
-## Watch the fight to its end (at most a minute), in steps.
+## Watch the fight to its end (at most 70 s); how close the two tops came.
 func watch() -> float:
 	var t := 0.0
+	var closest := INF
 	while g.mode == "watch" and t < 70.0:
 		g.step_watch(1.0 / 30.0)
 		t += 1.0 / 30.0
-	return t
+		if g.nodes.size() == 2 and g.nodes[0].spinning() and g.nodes[1].spinning():
+			closest = minf(closest, g.nodes[0].p.distance_to(g.nodes[1].p) - g.nodes[0].radius() - g.nodes[1].radius())
+	return closest
 
 
 func _run() -> void:
 	await frames(2)
-	check(g.mode == "league" and g.leagues.size() == 2, "it starts with a pick of league: basic or powered")
-	# the basic league: plain tops of wood, stone, metal; no weapons; duels
-	g.hud._tap(g.hud.league_rects().basic.get_center())
-	check(g.league == "basic" and g.card.size() == Data.PIT.basic_duels and g.card.all(func(e): return e.kind == "duel"), "  BASIC: %d duels" % Data.PIT.basic_duels)
-	check(g.roster.all(func(e): return e.gear.is_empty() and e.material in Data.MATERIALS), "  its tops: wood, stone or metal, nothing on them")
-	var mats := {}
-	for e in g.roster:
-		mats[e.material] = true
-	check(mats.size() == 3, "  all three made")
-	var wood: Dictionary = g.roster.filter(func(e): return e.material == "wood")[0].duplicate(true)
-	var metal: Dictionary = wood.duplicate(true)
-	metal.material = "metal"
-	check(Roster.look_of(metal).mass > Roster.look_of(wood).mass, "  metal's heavier than wood (the same shape)")
-	g.just_watch()
-	await watch()
-	check(g.mode == "result", "  a basic duel fought out")
-	# owners
-	var strong := {"strength": 1.0, "nerve": 0.9}
-	var weak := {"strength": 0.0, "nerve": 0.9}
-	var shaky := {"strength": 0.5, "nerve": 0.0}
-	var steady := {"strength": 0.5, "nerve": 1.0}
-	var ls: Array = Roster.launch_of(strong)
-	var lw: Array = Roster.launch_of(weak)
-	var lsh: Array = Roster.launch_of(shaky)
-	var lst: Array = Roster.launch_of(steady)
-	check(ls[0] > lw[0] and ls[1] > lw[1], "OWNERS: a strong one launches harder")
-	check(lsh[1] - lsh[0] > lst[1] - lst[0], "  a nervous one all over the place, a steady one about the same")
-	check(g.roster.all(func(e): return e.owner.name != "" and e.launch == Roster.launch_of(e.owner)), "  every top has an owner, who sets its launch")
-	# to the next day: the powered league
-	g.coins = 100
-	g.card = [g.card[0]]
-	g.end_wait = 0.0
-	g.next()
-	check(g.mode == "dayend", "  (the day's over)")
-	g.end_wait = 0.0
-	g.next()
-	check(g.mode == "league" and g.day == 2, "a new day: pick a league again")
-	g.day = 1
-	g.coins = Data.PIT.start
-	g.hud._tap(g.hud.league_rects().powered.get_center())
-	check(g.league == "powered" and g.card[-1].kind == "ffa", "POWERED: duels and a free-for-all")
-	# the roster
-	var names := {}
-	for e in g.roster:
-		names[e.name] = true
-	check(g.roster.size() == Data.PIT.roster and names.size() == g.roster.size(), "a roster of %d tops, all named differently" % Data.PIT.roster)
-	var sizes := []
-	var lengths := []
-	for e in g.roster:
-		sizes.append(e.shape.size)
-		lengths.append(e.shape.length)
-	sizes.sort()
-	lengths.sort()
-	check(sizes[-1] - sizes[0] > 0.2 and lengths[-1] - lengths[0] > 0.4, "  builds vary (size, blade length...)", "size %.2f-%.2f" % [sizes[0], sizes[-1]])
-	var over: Array = g.roster.filter(func(e): return (e.shape.size - 0.8) / 0.5 + (e.shape.blades - 2.0) / 6.0 + e.shape.length + e.shape.thick > Data.PIT.budget[1] + 0.3)
-	check(over.is_empty(), "  ...within a cap (big ones give something up)")
-	var played := 0
-	for e in g.roster:
-		played += e.wins + e.losses
-	check(played > 0, "  they've records already (made-up past fights)", "%d results" % played)
-	# the day
-	check(g.coins == Data.PIT.start and g.card.size() == Data.PIT.duels + 1, "$%d, %d duels and a free-for-all" % [Data.PIT.start, Data.PIT.duels])
-	check(g.mode == "bet" and g.nodes.size() == 2 and g.card[-1].kind == "ffa" and g.card[-1].tops.size() >= 4, "  the first fight: a duel, its two tops in the bowl")
-	# odds from records
-	var a: Dictionary = {"elo": 1100.0}
-	var b: Dictionary = {"elo": 900.0}
-	var od: Array = Roster.odds([a, b], [0, 1])
-	check(od[0] < od[1] and od[0] > 1.0, "the odds: the better record pays less", str(od))
-	var ffa: Array = Roster.odds([a, a, b, b, b], [0, 1, 2, 3, 4])
-	check(ffa[0] > od[0], "  a free-for-all pays more", str(ffa))
-	# looking, betting
-	g.hud._tap(g.hud.row_rects()[1].get_center())
-	check(g.pick == 1, "a top tapped: picked (the camera goes close on it)")
-	g.stake = 10
+	# the town
+	check(g.mode == "town" and g.coins == Data.PIT.start and g.leagues.size() == 3, "it starts in town: $%d, three leagues" % Data.PIT.start)
+	check(g.is_open("wood") and g.can_enter("wood") and g.can_enter("metal") and not g.can_enter("powered"), "  wood and metal open; POWERED needs a $%d deposit" % Data.LEAGUES.powered.deposit)
+	check(g.bet_cap() == 20 and g.next_cap() == [3, 50], "  you can bet up to $20 (win 3 bets: $50)")
+	# the wood league
+	g.hud._tap(g.hud.places().wood.get_center())
+	check(g.league == "wood" and g.mode == "bet" and g.card.size() == Data.PIT.basic_duels, "WOOD: %d duels" % Data.PIT.basic_duels)
+	check(g.roster.all(func(e): return e.material == "wood" and e.gear.is_empty() and e.tip in Data.TIPS), "  plain wooden tops, each with a tip (sharp, ball, flat)")
+	check(g.nodes.all(func(t): return t.spin_loss > 0.0), "  their spin runs down")
+	g.choose(0)
+	g.stake = 5
 	g.hud._tap(g.hud.stake_rects()[3].get_center())
-	check(g.stake == 20, "  +10: bet $20")
-	g.hud._tap(g.hud.stake_rects()[4].get_center())
-	check(g.stake == g.coins, "  ALL: everything")
-	g.stake = 25
-	var c0: int = g.coins
-	var od1: float = g.odds[1]
-	g.hud._tap(g.hud.bet_button().get_center())
-	check(g.mode == "watch" and g.coins == c0 - 25 and g.bet.slot == 1, "BET: the stake's gone, they drop in")
-	check(g.nodes.all(func(t): return t.state == "dropping"), "  each dropped in (launched harder or softer)")
-	var e0: Dictionary = g.roster[g.fight_now().tops[0]]
-	var e1: Dictionary = g.roster[g.fight_now().tops[1]]
-	var games0: int = e0.wins + e0.losses + e1.wins + e1.losses
-	var took: float = await watch()
-	check(g.mode == "result", "  they fight it out by themselves: a result", "%.0f s, winner %d" % [took, g.winner])
-	if g.winner == 1:
-		check(g.coins == c0 - 25 + roundi(25 * od1), "  your top won: your bet x the odds", "%d" % g.coins)
-	elif g.winner == 0:
-		check(g.coins == c0 - 25, "  your top lost: the bet's gone")
-	else:
-		check(g.coins == c0, "  a draw: your bet back")
-	check(e0.wins + e0.losses + e1.wins + e1.losses == games0 + (2 if g.winner >= 0 else 0), "  their records")
-	g.end_wait = 0.0
-	g.hud._tap(Vector2(100, 100))
-	check(g.mode == "bet" and g.event == 1, "tap: the next fight")
-	g.hud._tap(g.hud.watch_button().get_center())
-	check(g.mode == "watch" and g.bet.is_empty(), "JUST WATCH: no bet")
-	await watch()
-	g.fast = true
-	# to the free-for-all
-	while g.event < g.card.size() - 1:
+	g.hud._tap(g.hud.stake_rects()[3].get_center())
+	check(g.stake == 20, "  +10 +10: no more than $20", str(g.stake))
+	g.place_bet()
+	var closest: float = await watch()
+	check(g.mode == "result", "  the duel fought out")
+	check(closest < 0.05, "  the two met (the bowl pulls them in, more and more)", "closest %.2f" % closest)
+	for k in Data.PIT.basic_duels - 1:
 		g.end_wait = 0.0
 		g.next()
-		if g.mode == "bet":
-			g.just_watch()
-			await watch()
-	check(g.nodes.size() >= 4, "the free-for-all: %d tops" % g.nodes.size())
-	check(g.mode == "result", "  last one spinning wins", "winner %d" % g.winner)
+		g.just_watch()
+		await watch()
 	g.end_wait = 0.0
 	g.next()
-	check(g.mode == "dayend", "the day's over")
-	var before: int = g.coins
-	var played0 := 0
-	for e in g.roster:
-		played0 += e.wins + e.losses
+	check(g.mode == "leagueend", "the last duel: that's all at the wood league today")
 	g.end_wait = 0.0
 	g.next()
-	var played1 := 0
-	for e in g.roster:
-		played1 += e.wins + e.losses
-	check(g.day == 2 and g.coins == before + Data.PIT.allowance and g.mode == "league", "  tap: day 2, +$%d allowance, pick a league" % Data.PIT.allowance)
-	g.choose_league("powered")
-	check(played1 > played0, "  fights nobody watched happened overnight (records moved)")
-	# broke: you can still watch, and you get your allowance tomorrow
-	g.coins = 0
+	check(g.mode == "town" and not g.is_open("wood"), "  back in town; the wood league's done for today")
+	g.go("wood")
+	check(g.mode == "town", "  (it won't let you back in today)")
+	# metal
+	g.go("metal")
+	check(g.league == "metal" and g.roster.all(func(e): return e.material == "metal"), "METAL: plain metal tops")
+	var wood_e: Dictionary = g.leagues.wood.roster[0]
+	var metal_e: Dictionary = wood_e.duplicate(true)
+	metal_e.material = "metal"
+	check(Roster.look_of(metal_e).mass > Roster.look_of(wood_e).mass, "  heavier than wood")
+	g._clear_nodes()
+	g.league = ""
+	g.mode = "town"
+	# sleep
+	var c0: int = g.coins
+	g.hud._tap(g.hud.places().home.get_center())
+	check(g.mode == "morning" and g.day == 2 and g.coins == c0 + Data.PIT.allowance, "HOME: sleep - day 2, +$%d" % Data.PIT.allowance)
+	g.end_wait = 0.0
+	g.next()
+	check(g.mode == "town" and g.is_open("wood"), "  the town again; the leagues open")
+	# the powered league: a deposit
+	g.coins = 400
+	g.go("powered")
+	check(g.league == "powered" and g.coins == 100 and g.leagues.powered.paid, "POWERED: in for the $300 deposit (once)")
+	check(g.card[-1].kind == "ffa", "  duels and a free-for-all")
+	# ammo, weight, recoil, spin cost
+	g.roster[g.fight_now().tops[0]].gear = {"rapid": 2}
+	g._setup_event()
+	var gunner = g.nodes[0]
+	var other = g.nodes[1]
+	var m0: float = gunner.mass
+	var a0: int = gunner.ammo.rapid
+	check(m0 > gunner.base_mass, "  tops carry their shots: heavier going in", "%.3f > %.3f" % [m0, gunner.base_mass])
+	for t in g.nodes:
+		t.state = "spinning"
+		t.hover = 0.0
+		t.spin = 60.0
+	gunner.p = Vector2(-2, 0)
+	gunner.v = Vector2.ZERO
+	other.p = Vector2(2, 0)
+	gunner.charge.rapid = 0.0
+	gunner.face(Vector2.RIGHT)
+	for k in 30:
+		gunner.show_frame(1.0 / 30.0)
+	var s0: float = gunner.spin
+	g.use(gunner, "rapid", other.p, other)
+	check(gunner.ammo.rapid < a0 and gunner.mass < m0, "  a shot: one fewer, lighter", "%d > %d" % [a0, gunner.ammo.rapid])
+	check(gunner.v.x < 0.0 and gunner.spin < s0, "  ...it pushes the shooter back and costs it spin")
+	var mz: Vector3 = gunner.muzzle("muzzle")
+	check(g.bullets[-1].p.distance_to(Vector2(mz.x, mz.z)) < 0.7 and mz.x > gunner.p.x + 0.3, "  the shot comes out of the gun's end (the front, facing its target)")
+	gunner.ammo.rapid = 0
+	gunner.charge.rapid = 0.0
+	var nb: int = g.bullets.size()
+	g.use(gunner, "rapid", other.p, other)
+	check(g.bullets.size() == nb, "  none left: it can't fire")
+	# missiles: out of the side tubes
+	g.roster[g.fight_now().tops[0]].gear = {"missiles": 1}
+	g._setup_event()
+	gunner = g.nodes[0]
+	check(gunner.has_muzzle("tube_l") and gunner.has_muzzle("tube_r") and gunner.ammo.missiles == Data.AMMO.missiles[0], "  missiles: a tube either side, %d to go" % Data.AMMO.missiles[0])
+	# what they go for
+	var a = g.nodes[0]
+	var t1 = _top()
+	var t2 = _top()
+	t1.spin = 10.0
+	t2.spin = 50.0
+	t1.p = Vector2(5, 0)
+	t2.p = Vector2(1, 0)
+	a.p = Vector2.ZERO
+	a.set_meta("aim", "weakest")
+	check(g._target_of(a, [t1, t2]) == t1, "HABITS: one goes for the weakest")
+	a.set_meta("aim", "strongest")
+	check(g._target_of(a, [t1, t2]) == t2, "  one for the strongest")
+	a.set_meta("aim", "nearest")
+	check(g._target_of(a, [t1, t2]) == t2, "  one for the nearest")
+	t1.free()
+	t2.free()
+	# FIRE: back a powered top with a weapon - it waits for you
+	g.roster[g.fight_now().tops[0]].gear = {"homing": 1}
 	g._setup_event()
 	g.choose(0)
-	check(not g.can_bet() and g.stake == 0, "no money: no betting (just watching)")
+	g.stake = 1
+	g.place_bet()
+	check(g.can_fire_button() and not g.can_fire(g.nodes[0]), "FIRE: your top holds fire")
+	g.hud._input(_touch(g.hud.fire_button().get_center(), true))
+	check(g.fire_held and g.can_fire(g.nodes[0]), "  held down: it fires")
+	g.hud._input(_touch(g.hud.fire_button().get_center(), false))
+	check(not g.fire_held, "  let go: it stops")
+	# limits grow
+	g.bet_wins = 3
+	check(g.bet_cap() == 50, "win 3 bets: you can bet $50")
+	g.bet_wins = 8
+	check(g.bet_cap() == 100, "  8: $100")
+	check(Data.PIT.speed == [2, 4], "fights play at x2 (x4 fast)")
+	var od: Array = Roster.odds([{"elo": 1100.0}, {"elo": 900.0}], [0, 1])
+	check(od[0] < od[1], "the odds: the better record pays less", str(od))
+	var ls: Array = Roster.launch_of({"strength": 1.0, "nerve": 0.9})
+	var lw: Array = Roster.launch_of({"strength": 0.0, "nerve": 0.9})
+	var lsh: Array = Roster.launch_of({"strength": 0.5, "nerve": 0.0})
+	var lst: Array = Roster.launch_of({"strength": 0.5, "nerve": 1.0})
+	check(ls[0] > lw[0] and lsh[1] - lsh[0] > lst[1] - lst[0], "OWNERS: strong launches harder; nervous all over the place")
 	print("PIT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
+
+
+func _top():
+	var t = load("res://scripts/top.gd").new()
+	t.state = "spinning"
+	return t
+
+
+func _touch(p: Vector2, down: bool) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.position = p
+	e.pressed = down
+	return e

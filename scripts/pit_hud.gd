@@ -1,39 +1,45 @@
 extends "res://scripts/hud.gd"
-## THE PIT's screen: the day, your money, which fight along the top; before a
-## fight, a name over each top and a panel - a row each (its record, its
-## odds: tap to back it / look closer), your stake, BET or WATCH; while it's on,
-## names and spin over the tops, your bet, a fast-forward; the result; the
-## day's end.
+## THE PIT's screen. The town: a map - your house (sleep) and the leagues
+## (open today? the deposit?), your money, the most you can bet. Before a
+## fight: a name over each top and a panel - a row each (its record, its
+## odds: tap to look closer / back it; its owner shows), your stake (up to
+## your limit), BET or JUST WATCH. While it's on: names and spin over the
+## tops, your bet, FIRE (hold: your powered top fires), the speed. The
+## result; that league done for today; the morning.
 
 const Roster = preload("res://scripts/roster.gd")
 const WIN := Color(0.45, 0.85, 0.4)
+const GRASS := Color(0.36, 0.55, 0.3)
+const ROAD := Color(0.42, 0.4, 0.38)
 
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
+		if game.mode == "watch" and fire_button().grow(6).has_point(e.position) and game.can_fire_button():
+			game.fire_held = e.pressed  # held down: it fires
+			get_viewport().set_input_as_handled()
+			return
 		if not e.pressed:
+			game.fire_held = false
 			_tap(e.position)
 		get_viewport().set_input_as_handled()
 
 
-## The league cards (each morning).
-func league_rects() -> Dictionary:
-	var s := _size()
-	var out := {}
-	var ids: Array = Data.LEAGUES.keys()
-	for i in ids.size():
-		out[ids[i]] = Rect2(14, s.y * 0.5 - 50 + i * 70, s.x - 28, 60)
-	return out
-
-
-## Next to the one you're looking at: its owner.
-func owner_rect() -> Rect2:
-	var s := _size()
-	return Rect2(s.x - 110, bet_panel().position.y - 70, 104, 64)
-
+# ── Where things are ─────────────────────────────────────────────────────────
 
 func menu_button() -> Rect2:
 	return Rect2(4, 16, 34, 14)
+
+
+## The town's places: your house and the leagues.
+func places() -> Dictionary:
+	var s := _size()
+	return {
+		"wood": Rect2(14, 92, 84, 62),
+		"metal": Rect2(s.x - 98, 92, 84, 62),
+		"powered": Rect2(s.x * 0.5 - 52, 186, 104, 66),
+		"home": Rect2(14, s.y - 118, 84, 62),
+	}
 
 
 func bet_panel() -> Rect2:
@@ -49,7 +55,6 @@ func row_rects() -> Array:
 	return out
 
 
-## The stake buttons: -10, -1, +1, +10, ALL.
 func stake_rects() -> Array:
 	var pr := bet_panel()
 	var y := pr.position.y + 4 + 6 * 19 + 4
@@ -76,20 +81,31 @@ func fast_button() -> Rect2:
 	return Rect2(s.x - 40, s.y - 26, 34, 20)
 
 
+func fire_button() -> Rect2:
+	var s := _size()
+	return Rect2(s.x * 0.5 - 40, s.y - 74, 80, 40)
+
+
+func owner_rect() -> Rect2:
+	var s := _size()
+	return Rect2(s.x - 116, bet_panel().position.y - 82, 110, 76)
+
+
 func _tap(p: Vector2) -> void:
 	match game.mode:
-		"league":
+		"town":
 			if menu_button().grow(3).has_point(p):
 				game.to_main_menu()
 				return
-			var lr := league_rects()
-			for id in lr:
-				if lr[id].has_point(p):
-					game.choose_league(id)
+			var pl := places()
+			for id in pl:
+				if pl[id].has_point(p):
+					if id == "home":
+						game.sleep()
+					else:
+						game.go(id)
+					return
 		"bet":
-			if menu_button().grow(3).has_point(p):
-				game.to_main_menu()
-				return
 			var rr := row_rects()
 			for i in rr.size():
 				if rr[i].has_point(p):
@@ -111,10 +127,7 @@ func _tap(p: Vector2) -> void:
 		"watch":
 			if fast_button().grow(4).has_point(p):
 				game.fast = not game.fast
-		"result", "dayend":
-			if game.mode == "dayend" and menu_button().grow(3).has_point(p):
-				game.to_main_menu()
-				return
+		"result", "leagueend", "morning":
 			game.next()
 
 
@@ -127,8 +140,12 @@ static func money(n: int) -> String:
 	return ("-" if n < 0 else "") + "$" + s + out
 
 
+# ── Drawing ──────────────────────────────────────────────────────────────────
+
 func _draw() -> void:
 	var s := _size()
+	if game.mode == "town" or game.mode == "morning":
+		_draw_town()
 	# along the top: the day, your money, which fight
 	draw_rect(Rect2(0, 0, s.x, 14), Color(0, 0, 0, 0.55))
 	_text(Vector2(5, 3), "DAY %d" % game.day, Pal.PAPER)
@@ -139,38 +156,96 @@ func _draw() -> void:
 		var which := "FIGHT %d/%d" % [game.event + 1, game.card.size()]
 		_text(Vector2(s.x - 5 - _w(which), 3), which, Pal.PAPER)
 	match game.mode:
-		"league":
-			draw_rect(Rect2(0, 14, s.x, s.y), Color(0, 0, 0, 0.35))
-			_back()
-			_mid(44, "THE PIT", Pal.GOLD, 3)
-			_mid(74, "DAY %d.  WHERE TODAY?" % game.day, Pal.PAPER)
-			var lr := league_rects()
-			for id in lr:
-				var r: Rect2 = lr[id]
-				_paper(r)
-				_text(r.position + Vector2(8, 8), Data.LEAGUES[id].name, Pal.INK, 2)
-				var lines := _wrap(Data.LEAGUES[id].line, r.size.x - 16)
-				for k in lines.size():
-					_text(r.position + Vector2(8, 30 + k * 10), lines[k], Pal.PENCIL)
-			_mid(league_rects().values()[-1].end.y + 16, "GOAL: %s" % money(Data.PIT.goal), Pal.PAPER_DARK)
 		"bet":
 			_draw_bet(ev)
 		"watch":
 			_draw_tags(true)
 			_draw_your_bet()
-			_button(fast_button(), ">>" if not game.fast else "x3", Pal.GOLD if game.fast else Pal.PAPER_DARK)
+			_button(fast_button(), "x%d" % Data.PIT.speed[1 if game.fast else 0], Pal.GOLD if game.fast else Pal.PAPER_DARK)
+			if game.can_fire_button():
+				var fr := fire_button()
+				var held: bool = game.fire_held
+				draw_rect(Rect2(fr.position + Vector2(2, 2), fr.size), Pal.SHADOW)
+				draw_rect(fr, Pal.RED if held else Pal.RED.darkened(0.35))
+				draw_rect(fr, Pal.INK, false, 1.0)
+				_center(fr, fr.position.y + 6, "FIRE", Pal.PAPER, 2)
+				_center(fr, fr.position.y + 26, _ammo_line(), Pal.PAPER)
 		"result":
 			_draw_tags(true)
 			_draw_result()
-		"dayend":
+		"leagueend":
 			draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
-			_back()
-			_mid(s.y * 0.35, "END OF DAY %d" % game.day, Pal.GOLD, 2)
-			_mid(s.y * 0.35 + 26, money(game.coins), Pal.PAPER, 2)
-			_mid(s.y * 0.35 + 50, "TOMORROW: +%s ALLOWANCE" % money(Data.PIT.allowance), Pal.PAPER_DARK)
-			_mid(s.y * 0.35 + 64, "GOAL: %s" % money(Data.PIT.goal), Pal.PAPER_DARK)
+			_mid(s.y * 0.36, "THAT'S ALL", Pal.GOLD, 2)
+			_mid(s.y * 0.36 + 24, "AT THE " + Data.LEAGUES[game.league].name + " TODAY", Pal.PAPER)
+			_mid(s.y * 0.36 + 40, money(game.coins), Pal.PAPER, 2)
 			if game.end_wait <= 0.0:
-				_mid(s.y * 0.35 + 84, "TAP", Pal.PAPER)
+				_mid(s.y * 0.36 + 64, "TAP: BACK TO TOWN", Pal.PAPER_DARK)
+		"morning":
+			draw_rect(Rect2(Vector2.ZERO, s), Color(0.05, 0.05, 0.15, 0.6))
+			_mid(s.y * 0.36, "GOOD MORNING", Pal.GOLD, 2)
+			_mid(s.y * 0.36 + 24, "DAY %d.  +%s ALLOWANCE" % [game.day, money(Data.PIT.allowance)], Pal.PAPER)
+			_mid(s.y * 0.36 + 40, money(game.coins), Pal.PAPER, 2)
+			if game.end_wait <= 0.0:
+				_mid(s.y * 0.36 + 64, "TAP", Pal.PAPER_DARK)
+
+
+## The town: grass, roads, your house, the leagues (open? done today? the
+## deposit), your limit, the goal.
+func _draw_town() -> void:
+	var s := _size()
+	draw_rect(Rect2(Vector2.ZERO, s), GRASS)
+	for k in 40:  # tufts
+		var tx := fmod(k * 53.7, s.x)
+		var ty := fmod(k * 97.3, s.y)
+		draw_rect(Rect2(tx, ty, 2, 1), GRASS.darkened(0.15))
+	var pl := places()
+	# roads: down the middle, across to each place
+	draw_rect(Rect2(s.x * 0.5 - 8, 14, 16, s.y), ROAD)
+	for id in pl:
+		var c: Vector2 = pl[id].get_center()
+		draw_rect(Rect2(minf(c.x, s.x * 0.5), c.y - 5, absf(c.x - s.x * 0.5), 10), ROAD)
+	for k in 12:  # the middle line
+		draw_rect(Rect2(s.x * 0.5 - 1, 20 + k * 32, 2, 12), Pal.PAPER.darkened(0.2))
+	_back()
+	_mid(20, "TOWN", Pal.PAPER, 2)
+	for id in pl:
+		_draw_place(id, pl[id])
+	# the most you can bet, the goal
+	var nc: Array = game.next_cap()
+	var line := "YOU CAN BET UP TO " + money(game.bet_cap())
+	draw_rect(Rect2(0, s.y - 44, s.x, 44), Color(0, 0, 0, 0.45))
+	_mid(s.y - 40, line, Pal.PAPER)
+	if not nc.is_empty():
+		_mid(s.y - 28, "WIN %d MORE BETS: UP TO %s" % [nc[0] - game.bet_wins, money(nc[1])], Pal.PAPER_DARK)
+	_mid(s.y - 16, "GOAL: " + money(Data.PIT.goal), Pal.GOLD)
+
+
+func _draw_place(id: String, r: Rect2) -> void:
+	var home := id == "home"
+	var wall: Color = Color(0.85, 0.78, 0.62) if home else {"wood": Color(0.62, 0.42, 0.24), "metal": Color(0.62, 0.65, 0.72), "powered": Color(0.55, 0.3, 0.6)}[id]
+	var roof: Color = Color(0.7, 0.25, 0.2) if home else wall.darkened(0.4)
+	var body := Rect2(r.position.x, r.position.y + 16, r.size.x, r.size.y - 16)
+	draw_rect(Rect2(body.position + Vector2(3, 3), body.size), Pal.SHADOW)
+	draw_rect(body, wall)
+	draw_colored_polygon(PackedVector2Array([r.position + Vector2(-4, 17), r.position + Vector2(r.size.x * 0.5, 0), r.position + Vector2(r.size.x + 4, 17)]), roof)
+	draw_rect(Rect2(r.get_center().x - 7, r.end.y - 16, 14, 16), wall.darkened(0.5))  # the door
+	var name: String = "HOME" if home else Data.LEAGUES[id].name.replace(" LEAGUE", "")
+	_center(body, body.position.y + 4, name, Pal.INK)
+	var status := ""
+	var col := Pal.INK
+	if home:
+		status = "SLEEP"
+	elif not game.is_open(id):
+		status = "DONE TODAY"
+		col = Pal.PENCIL
+	elif not game.leagues[id].paid:
+		status = "IN: " + money(Data.LEAGUES[id].deposit)
+		col = Pal.INK if game.can_enter(id) else Pal.RED
+	else:
+		status = "OPEN"
+		col = Color(0.15, 0.45, 0.15)
+	draw_rect(Rect2(body.position.x + 4, body.position.y + 15, body.size.x - 8, 11), Pal.PAPER)
+	_center(body, body.position.y + 17, status, col)
 
 
 func _back() -> void:
@@ -201,11 +276,9 @@ func _draw_tags(spin: bool) -> void:
 			_bar(br, t.spin / maxf(1.0, t.max_spin), t.color)
 
 
-## Before a fight: what it is, the tops (a row each), your stake, BET / WATCH.
 func _draw_bet(ev: Dictionary) -> void:
-	_back()
 	var s := _size()
-	var title := "DUEL" if ev.kind == "duel" else "FREE-FOR-ALL"
+	var title: String = Data.LEAGUES[game.league].name.replace(" LEAGUE", "") + (" DUEL" if ev.kind == "duel" else " FREE-FOR-ALL")
 	draw_rect(Rect2(0, 14, s.x, 22), Color(0, 0, 0, 0.4))
 	_mid(18, title, Pal.GOLD, 2)
 	_draw_tags(false)
@@ -224,31 +297,47 @@ func _draw_bet(ev: Dictionary) -> void:
 		_text(Vector2(r.position.x + 108, r.position.y + 5), rec, Pal.PENCIL)
 		var od := "x%.1f" % game.odds[i]
 		_text(Vector2(r.end.x - 5 - _w(od), r.position.y + 5), od, Pal.INK)
-	# the stake
 	var sr := stake_rects()
-	_text(Vector2(pr.position.x + 8, sr[0].position.y + 4), "BET " + money(game.stake), Pal.INK)
-	var labels := ["-10", "-1", "+1", "+10", "ALL"]
+	_text(Vector2(pr.position.x + 8, sr[0].position.y + 0), "BET " + money(game.stake), Pal.INK)
+	_text(Vector2(pr.position.x + 8, sr[0].position.y + 9), "MAX " + money(game.bet_cap()), Pal.PENCIL)
+	var labels := ["-10", "-1", "+1", "+10", "MAX"]
 	for k in sr.size():
 		_button(sr[k], labels[k], Pal.PAPER_DARK)
 	if game.pick >= 0:
 		var back := roundi(game.stake * game.odds[game.pick])
-		var line := "PAYS %s IF %s WINS" % [money(back), game.roster[ev.tops[game.pick]].name]
-		_mid(sr[0].end.y + 6, line, Pal.PENCIL)
+		_mid(sr[0].end.y + 6, "PAYS %s IF %s WINS" % [money(back), game.roster[ev.tops[game.pick]].name], Pal.PENCIL)
 	else:
 		_mid(sr[0].end.y + 6, "TAP A TOP TO BACK IT", Pal.PENCIL)
 	_button(bet_button(), "BET", Pal.GOLD if game.can_bet() else Pal.PAPER)
 	_button(watch_button(), "JUST WATCH", Pal.PAPER_DARK)
-	if game.pick >= 0:  # the one you're looking at: its owner
+	if game.pick >= 0:  # the one you're looking at: its owner, its tip, what it goes for
 		var e2: Dictionary = game.roster[ev.tops[game.pick]]
 		var orr := owner_rect()
 		_paper(orr)
-		draw_owner(orr.position + Vector2(24, orr.size.y - 4), e2.owner, 1.0)
-		_text(orr.position + Vector2(48, 6), "OWNER", Pal.PENCIL)
+		draw_owner(orr.position + Vector2(24, orr.size.y - 6), e2.owner, 1.0)
+		var x := orr.position.x + 48
+		_text(Vector2(x, orr.position.y + 5), "OWNER", Pal.PENCIL)
 		var on := _wrap(e2.owner.name, orr.size.x - 52)
+		var y := orr.position.y + 15
 		for k in on.size():
-			_text(orr.position + Vector2(48, 17 + k * 10), on[k], Pal.INK)
-		if e2.get("material", "") != "":
-			_text(orr.position + Vector2(48, orr.size.y - 14), Data.MATERIALS[e2.material].name + " TOP", Pal.PENCIL)
+			_text(Vector2(x, y), on[k], Pal.INK)
+			y += 10
+		_text(Vector2(x, y + 2), Data.TIPS[e2.get("tip", "ball")].name + " TIP", Pal.PENCIL)
+		if not e2.gear.is_empty():
+			var aim_lines := _wrap("GOES FOR " + Data.AIMS[e2.get("aim", "nearest")], orr.size.x - 52)
+			for k in aim_lines.size():
+				_text(Vector2(x, y + 13 + k * 9), aim_lines[k], Pal.PENCIL)
+
+
+## Your powered top's shots left.
+func _ammo_line() -> String:
+	var t = game.nodes[game.bet.slot]
+	if t.ammo.is_empty():
+		return "HOLD"
+	var bits := []
+	for id in t.ammo:
+		bits.append("%d" % t.ammo[id])
+	return "SHOTS " + " / ".join(bits)
 
 
 ## An owner, from the waist up, standing at `foot` (bottom middle): broad
@@ -264,13 +353,11 @@ func draw_owner(foot: Vector2, o: Dictionary, k: float) -> void:
 	var arm := (3.0 + 5.0 * strong) * k
 	var body_h := 22.0 * k
 	var top := foot.y - body_h
-	# body and arms
 	draw_rect(Rect2(foot.x - sw * 0.5, top, sw, body_h), shirt)
 	draw_rect(Rect2(foot.x - sw * 0.5 - arm, top + 2 * k, arm, body_h - 2 * k), shirt.darkened(0.15))
 	draw_rect(Rect2(foot.x + sw * 0.5, top + 2 * k, arm, body_h - 2 * k), shirt.darkened(0.15))
 	draw_rect(Rect2(foot.x - sw * 0.5 - arm, foot.y - 4 * k, arm, 4 * k), skin)
 	draw_rect(Rect2(foot.x + sw * 0.5, foot.y - 4 * k, arm, 4 * k), skin)
-	# neck, head
 	draw_rect(Rect2(foot.x - 3 * k, top - 4 * k, 6 * k, 5 * k), skin.darkened(0.1))
 	var hc := Vector2(foot.x, top - 12 * k)
 	var hr := 9.0 * k
@@ -279,14 +366,12 @@ func draw_owner(foot: Vector2, o: Dictionary, k: float) -> void:
 		draw_rect(Rect2(hc.x - hr, hc.y - hr, hr * 2, hr * 0.8), hair)
 	if nerve > 0.65:  # a headband
 		draw_rect(Rect2(hc.x - hr, hc.y - hr * 0.35, hr * 2, 2.5 * k), Color(0.85, 0.2, 0.2))
-	# eyes and brows: the steadier, the more they slope down to the middle
 	var ey := hc.y + 0.5 * k
 	for side in [-1, 1]:
 		var ex: float = hc.x + side * 3.5 * k
 		draw_rect(Rect2(ex - 1 * k, ey - 1 * k, 2 * k, 2 * k), Color(0.1, 0.08, 0.08))
 		var slope: float = lerpf(-1.5, 2.0, nerve) * k
-		draw_line(Vector2(ex - side * 2.5 * k, ey - 3.5 * k - slope * 0.0), Vector2(ex + side * 2.5 * k, ey - 3.5 * k - slope), hair.darkened(0.3), 1.2 * k)
-	# mouth: firm and straight, or wobbly
+		draw_line(Vector2(ex - side * 2.5 * k, ey - 3.5 * k), Vector2(ex + side * 2.5 * k, ey - 3.5 * k - slope), hair.darkened(0.3), 1.2 * k)
 	var my := hc.y + 4.5 * k
 	if nerve > 0.4:
 		draw_line(Vector2(hc.x - 3 * k, my), Vector2(hc.x + 3 * k, my), Color(0.3, 0.12, 0.1), 1.2 * k)
@@ -300,7 +385,7 @@ func _draw_your_bet() -> void:
 	var s := _size()
 	draw_rect(Rect2(0, s.y - 30, s.x, 30), Color(0, 0, 0, 0.5))
 	var line := "NO BET"
-	if not game.bet.is_empty():
+	if not game.bet.is_empty() and game.bet.slot < game.nodes.size():
 		line = "%s ON %s AT x%.1f" % [money(game.bet.stake), game.nodes[game.bet.slot].nick, game.bet.odds]
 	_text(Vector2(8, s.y - 19), line, Pal.PAPER)
 
@@ -308,6 +393,8 @@ func _draw_your_bet() -> void:
 func _draw_result() -> void:
 	var s := _size()
 	draw_rect(Rect2(0, s.y * 0.3, s.x, 76), Color(0, 0, 0, 0.6))
+	if game.winner >= game.nodes.size():
+		return
 	var who: String = "A DRAW" if game.winner < 0 else game.nodes[game.winner].nick + " WINS"
 	_mid(s.y * 0.3 + 8, who, Pal.GOLD, 2)
 	var line := "NO BET"

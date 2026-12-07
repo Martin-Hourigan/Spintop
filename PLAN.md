@@ -187,6 +187,48 @@ with a fixed, nearly isometric camera.
 - Owners spin the tops in: judge them too (looks strong, looks determined).
   Later: training your own spin. "Make some assumptions. Build it, push it."
 
+## Martin, 2026-12-07 (a proper simulator)
+- The hub always tracks the one it's aiming at; in a free-for-all maybe a
+  personality picks (nearest, weakest, strongest...).
+- Shots out of the end of the gun; missiles out of launch tubes - mortars
+  either side of the hub; the gun out the front. A rocket burst on a dash.
+- Bet caps: $20 to start, then $50, $100 as you win. The powered league
+  needs a $300 deposit.
+- Plain tops circled forever without meeting: always pull them in enough
+  to collide; tips back (how fast it moves). Speed: normal x2, fast x4.
+- A town: your house (sleep: end the day), the leagues - WOOD and METAL
+  (separate; spin lost over time again) and POWERED (weapons cost spin: fire
+  or keep spinning). Weapons push back; shots and missiles weigh something
+  (lighter as you fire; side tubes push it off balance). A FIRE button:
+  pick when it attacks / hold for the machine gun. "Make this a proper
+  simulator, and then push."
+
+## Built (v0.18) - MY CALLS
+- HUB: turns to its target every moment. HABITS (each powered top): goes
+  for the nearest, the weakest, the strongest, or one it won't let go of.
+- Weapon parts on the hub: mortar tubes either side leaning out (barrage a
+  third at the back), the gun's barrels out the front, the laser's lens
+  front-left (pulse three across), the homing dish at the back. Shots start
+  at those points (the hub turned to its target).
+- Ammo (powered): rapid 60 (0.004 each), homing 14, missiles 3 (0.08),
+  barrage 9, hunters / sky laser 3, mines 5, seekers 80 - lasers need none.
+  The top weighs more with it; lighter as it fires. Every shot pushes the
+  shooter back (missile 0.7, rapid 0.12...) and costs it spin (laser 3,
+  missile 2, rapid 0.25...); a missile out of a side tube shoves it sideways.
+- DASH: fire and smoke out the back.
+- Tips: SHARP (slow, grips, lasts), BALL, FLAT (races, hits x1.15, drains
+  fastest). Spin lost over time in every PIT league. The bowl pulls tops to
+  the middle at 0.5 m/s a second, +0.15 a second as the fight goes on.
+- Fights at x2 (>> : x4).
+- TOWN: HOME (sleep: overnight fights, +$20), WOOD LEAGUE, METAL LEAGUE (4
+  duels each; stone's gone), POWERED (in for $300 once; 3 duels + a
+  free-for-all). Each league once a day, then DONE TODAY till you sleep.
+- Bet limits: $20; 3 bets won $50; 8 $100; 15 $250; 25 $1,000; 40 $5,000;
+  60 $25,000; 90 no limit.
+- FIRE: back a powered top with a weapon and it holds fire; hold the big
+  FIRE button and it fires whenever a weapon's ready (shots left shown).
+- Saves from v0.17 start over.
+
 ## Built (v0.17) - MY CALLS
 - Every top has a HUB: a raised dark disc with the white dome and decal;
   it tilts with the top but doesn't spin; weapons are on it and it turns

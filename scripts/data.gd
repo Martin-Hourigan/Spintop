@@ -198,6 +198,25 @@ const COMBOS := {
 	"skylaser": ["missiles", "laser"],
 }
 const COMBO_FROM := 2  # both at this level or more
+## THE PIT's tops carry their shots: so many, each weighing so much (lasers
+## need none). Every shot pushes the shooter back (RECOIL) and costs it spin
+## (SHOT_SPIN): firing or spinning on.
+const AMMO := {"rapid": [60, 0.004], "seekers": [80, 0.003], "homing": [14, 0.012], "missiles": [3, 0.08],
+	"barrage": [9, 0.05], "hunters": [3, 0.09], "skylaser": [3, 0.09], "mines": [5, 0.03]}
+const RECOIL := {"rapid": 0.12, "seekers": 0.1, "homing": 0.25, "missiles": 0.7, "barrage": 0.4, "hunters": 0.7,
+	"skylaser": 0.7, "laser": 0.5, "pulse": 0.25, "chain": 0.5}
+const SHOT_SPIN := {"rapid": 0.25, "seekers": 0.2, "homing": 0.7, "missiles": 2.0, "barrage": 1.2, "hunters": 2.0,
+	"skylaser": 2.5, "laser": 3.0, "pulse": 1.2, "chain": 3.0}
+## Tips (THE PIT): how a top moves and lasts - SHARP settles in the middle
+## and lasts; FLAT races about, hits hard, runs down fast; BALL between.
+const TIPS := {
+	"sharp": {"name": "SHARP", "drive": 0.3, "grip": 1.6, "drain": 1.1, "atk": 0.9},
+	"ball": {"name": "BALL", "drive": 1.0, "grip": 1.0, "drain": 1.6, "atk": 1.0},
+	"flat": {"name": "FLAT", "drive": 2.2, "grip": 0.5, "drain": 2.4, "atk": 1.15},
+}
+## How a top picks what to fire at (THE PIT): the nearest, the weakest (least
+## spin), the strongest (most), or one it won't let go of.
+const AIMS := {"nearest": "THE NEAREST", "weakest": "THE WEAKEST", "strongest": "THE STRONGEST", "grudge": "ONE IT WON'T LET GO"}
 ## Everything that fires (each charges up, then fires at the nearest).
 const AIMED := ["rapid", "homing", "missiles", "laser", "seekers", "barrage", "pulse", "hunters", "chain", "skylaser"]
 const GEAR := {
@@ -401,23 +420,28 @@ const PIT := {
 	"between": 14,  # fights nobody watched, between days
 	"duels": 3,  # (the powered league's card: then a free-for-all; the basic league: BASIC_DUELS)
 	"basic_duels": 4,
+	"speed": [2, 4],  # fights play at this many times (normal, fast)
+	"pull": [0.5, 0.15],  # a pull to the middle (m/s a second), growing this much a second (so tops always meet)
 	"ffa": [4, 6],  # tops in the free-for-all
 	"cut": 0.1,  # the bookie's
 	"elo_k": 40.0,
 	"budget": [1.4, 2.6],  # a top's build: the share of size, blades, length, thickness it gets (of 4)
 	"time": 45.0,  # a fight past this goes to the one spinning fastest
 }
-## The leagues: BASIC - plain tops of wood, stone or metal, no weapons, duels;
-## POWERED - weapons and gear, duels and a free-for-all.
+## The leagues (each a place in town): WOOD and METAL - plain tops of that,
+## no weapons, duels; POWERED - weapons and gear, duels and a free-for-all
+## (to get in: a deposit, once). Each league's on once a day.
 const LEAGUES := {
-	"basic": {"name": "BASIC LEAGUE", "line": "WOOD, STONE AND METAL. NO WEAPONS. DUELS."},
-	"powered": {"name": "POWERED LEAGUE", "line": "WEAPONS AND GEAR. DUELS AND A FREE-FOR-ALL."},
+	"wood": {"name": "WOOD LEAGUE", "line": "PLAIN WOODEN TOPS. DUELS.", "material": "wood", "deposit": 0},
+	"metal": {"name": "METAL LEAGUE", "line": "PLAIN METAL TOPS. DUELS.", "material": "metal", "deposit": 0},
+	"powered": {"name": "POWERED LEAGUE", "line": "WEAPONS AND GEAR. DUELS AND A FREE-FOR-ALL.", "material": "", "deposit": 300},
 }
+## The most you can bet: more as you win bets (wins, the most).
+const BET_CAPS := [[0, 20], [3, 50], [8, 100], [15, 250], [25, 1000], [40, 5000], [60, 25000], [90, 1000000000]]
 ## What a basic top's made of: its colour, and what it does to it - weight,
 ## how hard it hits, how much of a hit it shrugs off.
 const MATERIALS := {
 	"wood": {"name": "WOOD", "color": Color(0.62, 0.42, 0.24), "mass": 0.8, "atk": 1.0, "guard": 0.05},
-	"stone": {"name": "STONE", "color": Color(0.58, 0.58, 0.6), "mass": 1.15, "atk": 0.9, "guard": 0.18},
 	"metal": {"name": "METAL", "color": Color(0.72, 0.74, 0.8), "mass": 1.3, "atk": 1.15, "guard": 0.0},
 }
 ## Owners: they launch the tops. STRENGTH: how hard (big shoulders, thick

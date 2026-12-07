@@ -24,7 +24,7 @@ static func make(n: int, rng: RandomNumberGenerator, league := "powered") -> Arr
 	var out := []
 	for nm in names:
 		out.append(make_top(nm, rng, league))
-	simulate(out, Data.PIT.history, rng, league == "basic")
+	simulate(out, Data.PIT.history, rng, league != "powered")
 	return out
 
 
@@ -48,7 +48,7 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		"rim": 0.5,
 	}
 	var gear := {}
-	var roll := rng.randf() if league == "powered" else 1.0  # (basic tops: nothing on them)
+	var roll := rng.randf() if league == "powered" else 1.0  # (plain tops: nothing on them)
 	if roll < 0.55:
 		gear[Data.WEAPONS[rng.randi() % Data.WEAPONS.size()]] = rng.randi_range(1, 3)
 	elif roll < 0.65:
@@ -56,11 +56,14 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		gear[combos[rng.randi() % combos.size()]] = 1
 	if league == "powered" and rng.randf() < 0.2:
 		gear[["guard", "blades", "magnet", "mines"][rng.randi() % 4]] = 1
-	var mats: Array = Data.MATERIALS.keys()
 	var owner := make_owner(rng)
+	var tips: Array = Data.TIPS.keys()
+	var aims: Array = Data.AIMS.keys()
 	return {
 		"name": nm, "shape": shape, "gear": gear, "owner": owner,
-		"material": mats[rng.randi() % mats.size()] if league == "basic" else "",
+		"material": Data.LEAGUES[league].material,
+		"tip": tips[rng.randi() % tips.size()],
+		"aim": aims[rng.randi() % aims.size()],
 		"paint": {"color": rng.randi() % Data.PAINTS.size(), "color2": rng.randi() % Data.PAINTS.size(),
 			"pattern": Data.PATTERNS[rng.randi() % Data.PATTERNS.size()], "icon": Data.ICON_ORDER[rng.randi() % Data.ICON_ORDER.size()]},
 		"launch": launch_of(owner),
@@ -97,6 +100,12 @@ static func look_of(e: Dictionary) -> Dictionary:
 		"reach": ss.reach, "drive": 1.2, "scale": e.shape.size, "spikes": int(e.shape.blades), "style": e.shape.style,
 		"length": e.shape.length, "thick": e.shape.thick, "rim": 0.5,
 		"color": Data.PAINTS[pt.color], "color2": Data.PAINTS[pt.color2], "pattern": pt.pattern, "icon": pt.icon}
+	var tip: Dictionary = Data.TIPS[e.get("tip", "ball")]
+	look.tip = e.get("tip", "ball")
+	look.drive = tip.drive
+	look.grip = tip.grip
+	look.drain = tip.drain
+	look.atk *= tip.atk
 	var mat: String = e.get("material", "")
 	if mat != "":
 		var m: Dictionary = Data.MATERIALS[mat]
@@ -117,7 +126,7 @@ static func power(e: Dictionary) -> float:
 	var weapon := 0.0
 	for id in e.gear:
 		weapon += 0.25 * e.gear[id] * (1.5 if Data.COMBOS.has(id) else 1.0)
-	return 1.2 * log(ss.mass) + ss.atk + 2.0 * ss.guard + weapon + e.spark + 0.3 * (e.launch[0] + e.launch[1])
+	return 1.2 * log(ss.mass) + ss.atk + 2.0 * ss.guard + weapon + e.spark + 0.3 * (e.launch[0] + e.launch[1]) - 0.15 * ss.drain
 
 
 ## The bookie's odds for these tops (roster indices): what you get back for

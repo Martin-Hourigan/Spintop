@@ -56,6 +56,8 @@ var aim_at := Vector2.ZERO  # where (on the bowl)
 var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
 var blast_hits_own := true  # a missile's blast hits its own side too
+var shot_costs := false  # every shot pushes its top back and costs it spin (THE PIT)
+var puffs: Array = []  # a dash's fire and smoke: {node, v, life, grow}
 var auto_dash := true  # your top dashes by itself (the ladder: it all plays itself)
 var dash_all := false  # every top dashes by itself (THE PIT)
 var _pair_wait := {}  # two tops just clashed: a moment before they can again
@@ -243,6 +245,9 @@ func _clear_fight() -> void:
 	for b in bullets:
 		b.node.queue_free()
 	bullets.clear()
+	for f in puffs:
+		f.node.queue_free()
+	puffs.clear()
 	for b in bombs:
 		b.node.queue_free()
 		b.mark.queue_free()
@@ -472,6 +477,7 @@ func _sim(dt: float, held: bool) -> void:
 			for j in range(i + 1, all.size()):
 				_collide(all[i], all[j])
 	_gear(dt, held)
+	_puffs_step(dt)
 	_bullets_step(dt)
 	_bombs_step(dt)
 	_flashes_step(dt)
@@ -608,6 +614,9 @@ func _gear(dt: float, auto_all := false) -> void:
 ## A top firing by itself: at the nearest of the other side, a moment after
 ## its gear's ready; a laser warns first (a line), then fires along it.
 func _think(t, enemies: Array, dt: float) -> void:
+	var target = _target_of(t, enemies)
+	if t.warn.is_empty() and target != null:
+		t.face(target.p - t.p)  # its hub keeps on its target
 	if not t.warn.is_empty():
 		t.warn.time -= dt
 		_show_warn(t)
@@ -619,15 +628,17 @@ func _think(t, enemies: Array, dt: float) -> void:
 				_chain(t, dir)
 			else:
 				_laser(t, dir)
+			if shot_costs:
+				t.v -= dir * Data.RECOIL.get(which, 0.3) / t.mass
+				t.spin = maxf(1.0, t.spin - Data.SHOT_SPIN.get(which, 1.0))
 		return
 	if (t == you or dash_all) and auto_dash and t.ready("dash") and _auto_dash(t, enemies):
 		return
 	t.aim_wait -= dt
-	if t.aim_wait > 0.0:
+	if t.aim_wait > 0.0 or not can_fire(t):
 		return
-	var target = _nearest(t.p, enemies)
 	for id in Data.AIMED:
-		if t.ready(id):
+		if t.ready(id) and t.has_ammo(id):
 			t.aim_wait = randf_range(0.3, 1.0)
 			match id:
 				"rapid", "seekers":
@@ -639,6 +650,16 @@ func _think(t, enemies: Array, dt: float) -> void:
 				_:
 					use(t, id, target.p, target)
 			return
+
+
+## What a top fires at (and its hub tracks): the nearest.
+func _target_of(t, enemies: Array):
+	return _nearest(t.p, enemies)
+
+
+## Whether a top may fire now (THE PIT: the one you backed waits for FIRE).
+func can_fire(_t) -> bool:
+	return true
 
 
 ## Your top dashing by itself: out of a missile's blast or a laser's line
@@ -876,7 +897,7 @@ func bowl_point(screen: Vector2) -> Vector2:
 ## A top uses DASH or aimed gear at a point: dashes there, fires a burst, a
 ## beam, or lobs a missile.
 func use(t, id: String, at: Vector2, target = null) -> void:
-	if not t.ready(id):
+	if not t.ready(id) or not t.has_ammo(id):
 		return
 	t.charge[id] = t.charge_time(id)
 	var d: Vector2 = at - t.p
@@ -885,27 +906,81 @@ func use(t, id: String, at: Vector2, target = null) -> void:
 	var dir := d.normalized()
 	if id != "dash":
 		t.face(dir)  # its hub turns to where it fires
+	var side := 0  # (a missile from a side tube shoves the top sideways)
 	match id:
 		"dash":
 			t.v = dir * Data.DASH.speed[t.dash_lv - 1]
 			t.spin = maxf(1.0, t.spin - Data.DASH.spin)
-			arena.sparks(_at3(t.p), 1.0)
-		"rapid", "homing", "seekers":  # a burst of shots (homing / seekers curve after their target)
-			for k in int(Data.gear_val(id, "shots", t.lv(id))):
+			_rocket(t, dir)
+		"rapid", "homing", "seekers":  # a burst of shots out of the gun (homing: off the dish) - curving after their target
+			var out: Vector3 = t.muzzle("dish" if id == "homing" else "muzzle")
+			var from := Vector2(out.x, out.z)
+			var shots := int(Data.gear_val(id, "shots", t.lv(id)))
+			if not t.ammo.is_empty() and t.ammo.has(id):
+				shots = mini(shots, t.ammo[id])
+			for k in shots:
 				var bd := dir.rotated(randf_range(-0.05, 0.05) + (k - 0.5) * (0.35 if id == "homing" else 0.0))
-				_bullet(t, t.p + bd * t.radius() - bd * k * 0.6, bd, Data.gear_val(id, "hit", t.lv(id)), id, target)
+				_bullet(t, from - bd * k * 0.6, bd, Data.gear_val(id, "hit", t.lv(id)), id, target)
+			t.use_ammo(id, shots - 1)
 		"laser":
 			_laser(t, dir)
 		"chain":
 			_chain(t, dir)
 		"pulse":
 			_laser(t, dir, "pulse")
-		"missiles", "hunters", "skylaser":
-			_lob(t, at, id, target)
-		"barrage":  # three smaller ones, round the spot
-			for k in int(Data.GEAR.barrage.tubes):
+		"missiles", "hunters", "skylaser":  # out of a tube - left, then right
+			side = -1 if t.get_meta("tube", 1) > 0 else 1
+			t.set_meta("tube", side)
+			var mouth: Vector3 = t.muzzle("tube_l" if side < 0 else "tube_r")
+			_lob(t, at, id, target, Vector2(mouth.x, mouth.z))
+		"barrage":  # one out of each tube, round the spot
+			var tubes := ["tube_l", "tube_r", "tube_b"]
+			var salvo := mini(3, t.ammo.get(id, 3)) if not t.ammo.is_empty() else 3
+			for k in salvo:
 				var off := Vector2.ZERO if k == 0 else Vector2(1.1, 0).rotated(TAU * k / 3.0 + randf())
-				_lob(t, at + off, id, target)
+				var m3: Vector3 = t.muzzle(tubes[k])
+				_lob(t, at + off, id, target, Vector2(m3.x, m3.z))
+			t.use_ammo(id, salvo - 1)
+	if id == "dash":
+		return
+	t.use_ammo(id)
+	if shot_costs:  # every shot pushes it back and costs it spin
+		t.v -= dir * Data.RECOIL.get(id, 0.2) / t.mass
+		if side != 0:
+			t.v += Vector2(-dir.y, dir.x) * side * 0.35 / t.mass
+		t.spin = maxf(1.0, t.spin - Data.SHOT_SPIN.get(id, 0.5))
+
+
+## A dash: a burst of fire and smoke out the back.
+func _rocket(t, dir: Vector2) -> void:
+	var at3: Vector3 = _at3(t.p) + Vector3(0, 0.4 * t.size, 0)
+	for k in 12:
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = randf_range(0.06, 0.12)
+		sm.height = sm.radius * 2.0
+		sm.radial_segments = 6
+		sm.rings = 3
+		mi.mesh = sm
+		var fire := k < 7
+		mi.material_override = _glow(Color(1.0, randf_range(0.45, 0.8), 0.15) if fire else Color(0.55, 0.55, 0.58, 0.7))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = at3 - Vector3(dir.x, 0, dir.y) * t.radius()
+		arena.add_child(mi)
+		var back := -Vector3(dir.x, 0, dir.y).rotated(Vector3.UP, randf_range(-0.5, 0.5)) * randf_range(2.0, 4.5)
+		puffs.append({"node": mi, "v": back + Vector3(0, randf_range(0.2, 1.2), 0), "life": randf_range(0.25, 0.5), "grow": not fire})
+
+
+func _puffs_step(dt: float) -> void:
+	for f in puffs:
+		f.life -= dt
+		f.node.position += f.v * dt
+		f.v *= exp(-3.0 * dt)
+		if f.grow:
+			f.node.scale *= 1.0 + dt * 2.5
+		if f.life <= 0.0:
+			f.node.queue_free()
+	puffs = puffs.filter(func(f): return f.life > 0.0)
 
 
 func _bullet(t, at: Vector2, dir: Vector2, hit: float, id := "rapid", target = null) -> void:
@@ -958,7 +1033,8 @@ func _bullets_step(dt: float) -> void:
 ## it loses spin and is pushed along it.
 func _laser(t, dir: Vector2, id := "laser") -> Array:
 	var g: Dictionary = Data.GEAR[id]
-	var a: Vector2 = t.p + dir * Data.TOP_R * t.size
+	var lens: Vector3 = t.muzzle("lens")
+	var a: Vector2 = Vector2(lens.x, lens.z) if t.has_muzzle("lens") else t.p + dir * Data.TOP_R * t.size
 	var b := _beam_end(t.p, dir)
 	var hit := Data.gear_val(id, "hit", t.lv(id))
 	var hits := []
@@ -1027,7 +1103,7 @@ func _chain(t, dir: Vector2) -> void:
 
 ## A missile lobbed: up and down onto a spot (a circle shows where), then it
 ## blows up.
-func _lob(t, at: Vector2, id := "missiles", target = null) -> void:
+func _lob(t, at: Vector2, id := "missiles", target = null, from := Vector2.INF) -> void:
 	at = _keep_in(at, 0.2)
 	var blast: float = _blast_of(t) if id == "missiles" else Data.gear_val(id, "blast", t.lv(id))
 	var mi := _missile(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
@@ -1036,7 +1112,7 @@ func _lob(t, at: Vector2, id := "missiles", target = null) -> void:
 	var flight: float = Data.GEAR.missiles.flight if t.team == 0 else Data.GEAR.missiles.foe_flight
 	if id == "hunters":
 		flight *= 1.3
-	bombs.append({"from": t.p, "to": at, "t": 0.0, "flight": flight, "team": t.team, "id": id, "target": target,
+	bombs.append({"from": t.p if from == Vector2.INF else from, "to": at, "t": 0.0, "flight": flight, "team": t.team, "id": id, "target": target,
 		"hit": Data.gear_val(id, "hit", t.lv(id)), "blast": blast, "node": mi, "mark": mark, "gone": false,
 		"zap": Data.gear_val("skylaser", "zap", t.lv("skylaser")) if id == "skylaser" else 0.0, "zap_wait": 0.0})
 	_bombs_step(0.0)
