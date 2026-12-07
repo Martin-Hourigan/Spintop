@@ -93,7 +93,7 @@ func fire_button() -> Rect2:
 
 func owner_rect() -> Rect2:
 	var s := _size()
-	return Rect2(s.x - 120, bet_panel().position.y - 90, 116, 86)
+	return Rect2(s.x - 140, bet_panel().position.y - 90, 136, 86)
 
 
 func _tap(p: Vector2) -> void:

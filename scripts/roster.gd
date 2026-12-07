@@ -63,6 +63,9 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		"name": nm, "shape": shape, "gear": gear, "owner": owner,
 		"material": Data.LEAGUES[league].material,
 		"tip": tips[rng.randi() % tips.size()],
+		"seed": rng.randi() % 100000, "wear": rng.randf_range(0.0, 0.85),
+		"rust": rng.randf_range(0.0, 0.9) if league == "metal" and rng.randf() < 0.7 else 0.0,
+		"finish": Data.FINISHES[rng.randi() % Data.FINISHES.size()],
 		"aim": aims[rng.randi() % aims.size()],
 		"paint": {"color": rng.randi() % Data.PAINTS.size(), "color2": rng.randi() % Data.PAINTS.size(),
 			"pattern": Data.PATTERNS[rng.randi() % Data.PATTERNS.size()], "icon": Data.ICON_ORDER[rng.randi() % Data.ICON_ORDER.size()]},
@@ -103,6 +106,11 @@ static func look_of(e: Dictionary) -> Dictionary:
 		"color": Data.PAINTS[pt.color], "color2": Data.PAINTS[pt.color2], "pattern": pt.pattern, "icon": pt.icon}
 	var tip: Dictionary = Data.TIPS[e.get("tip", "ball")]
 	look.tip = e.get("tip", "ball")
+	var h := absi(hash(e.name))  # (its wear and finish: made once - older saves work them out from the name)
+	look.seed = int(e.get("seed", h % 100000))
+	look.wear = float(e.get("wear", float(h % 100) / 100.0 * 0.8))
+	look.rust = float(e.get("rust", float((h / 100) % 100) / 100.0 * 0.7))
+	look.finish = e.get("finish", Data.FINISHES[(h / 10000) % Data.FINISHES.size()])
 	look.drive = tip.drive
 	look.grip = tip.grip
 	look.drain = tip.drain

@@ -209,10 +209,13 @@ func _build(look: Dictionary) -> void:
 				bc = color2
 			"stripes":
 				bc = color if k % 2 == 0 else color2
+		if pattern in Data.PAINTED_PATTERNS or look.get("material", "") != "":  # (its colour's in its texture)
+			bc = Color(1, 1, 1) if k % 2 == 0 else Color(0.93, 0.93, 0.93)
 		cols.append(bc)
 	var rm := MeshInstance3D.new()
 	var length: float = look.get("length", 0.5)
-	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, color, length, look.get("thick", 0.5))
+	var textured: bool = pattern in Data.PAINTED_PATTERNS or look.get("material", "") != ""
+	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, Color(1, 1, 1) if textured else color, length, look.get("thick", 0.5))
 	_edge_style = Shapes.style_value(look.get("style", "hook"))
 	_edge_blades = blades
 	_edge_length = length
@@ -222,20 +225,35 @@ func _build(look: Dictionary) -> void:
 	ringmat.vertex_color_use_as_albedo = true
 	ringmat.roughness = 0.4
 	ringmat.metallic = 0.1
-	match look.get("material", ""):  # what it's made of (the basic league): its look
+	# its surface: what it's made of or painted (a pattern), worn (scratches,
+	# dents, chips, rust), its finish
+	ringmat.albedo_texture = ring_texture(look)
+	ringmat.uv1_triplanar = true
+	ringmat.uv1_scale = Vector3(1.6, 1.6, 1.6)
+	ringmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var wear: float = look.get("wear", 0.3)
+	match look.get("material", ""):
 		"wood":
-			ringmat.albedo_texture = PixelTex.wood(Color(0.95, 0.95, 0.95), 5)
-			ringmat.uv1_triplanar = true
-			ringmat.uv1_scale = Vector3(2.5, 2.5, 2.5)
-			ringmat.roughness = 0.8
+			ringmat.roughness = 0.75 + wear * 0.15
 		"stone":
-			ringmat.albedo_texture = _speckle_tex()
-			ringmat.uv1_triplanar = true
-			ringmat.uv1_scale = Vector3(3, 3, 3)
 			ringmat.roughness = 0.95
 		"metal":
-			ringmat.metallic = 0.8
-			ringmat.roughness = 0.25
+			ringmat.metallic = 0.75 - look.get("rust", 0.0) * 0.45
+			ringmat.roughness = 0.22 + wear * 0.35
+		_:
+			match look.get("finish", "satin"):
+				"matte":
+					ringmat.roughness = 0.88
+				"satin":
+					ringmat.roughness = 0.45
+				"gloss":
+					ringmat.roughness = 0.15
+					ringmat.clearcoat_enabled = true
+					ringmat.clearcoat = 1.0
+					ringmat.clearcoat_roughness = 0.08
+				"metallic":
+					ringmat.metallic = 0.55
+					ringmat.roughness = 0.3
 	rm.material_override = ringmat
 	rm.position = Vector3(0, ring_y, 0)
 	_body.add_child(rm)
@@ -683,6 +701,87 @@ func show_frame(dt: float) -> void:
 	if state == "idle" or state == "dropping":
 		lean = 0.0
 	_tilt.rotation = Vector3(sin(_wobble) * lean, 0, cos(_wobble) * lean)
+
+
+## Its ring's surface, made for this top (the same each time - from its
+## seed): wood grain or brushed metal or paint (its pattern in its colours),
+## then wear - scratches, dents, chipped paint, rust on metal.
+static func ring_texture(look: Dictionary) -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(look.get("seed", 1))
+	var mat: String = look.get("material", "")
+	var pattern: String = look.get("pattern", "classic")
+	var c1: Color = look.get("color", Color.WHITE)
+	var c2: Color = look.get("color2", c1.darkened(0.35))
+	var n := 64
+	var img: Image
+	if mat == "wood":
+		img = PixelTex.wood_grain(c1, rng.randi() % 997).get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		img.resize(n, n, Image.INTERPOLATE_NEAREST)
+	else:
+		img = Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var base: Color = c1 if mat != "" or pattern in Data.PAINTED_PATTERNS else Color(0.88, 0.88, 0.88)
+		img.fill(base)
+		if mat == "metal":  # brushed
+			for y in n:
+				var streak := rng.randf_range(-0.05, 0.05)
+				for x in n:
+					img.set_pixel(x, y, base.lightened(streak) if streak > 0.0 else base.darkened(-streak))
+	match pattern if mat == "" else "":
+		"camo":
+			for k in 16:
+				_blob(img, rng, Vector2(rng.randf() * n, rng.randf() * n), rng.randf_range(4, 9), c2 if k % 2 == 0 else c1.darkened(0.3))
+		"speckle":
+			for k in int(n * n * 0.12):
+				img.set_pixel(rng.randi() % n, rng.randi() % n, c2)
+		"check":
+			for y in n:
+				for x in n:
+					if (x / 8 + y / 8) % 2 == 0:
+						img.set_pixel(x, y, c2)
+		"racing":
+			for y in n:
+				for x in n:
+					if (x + y) % 16 < 5:
+						img.set_pixel(x, y, c2)
+	var wear: float = look.get("wear", 0.3)
+	var under: Color = Color(0.62, 0.62, 0.66) if mat != "wood" else c1.darkened(0.35)
+	if mat == "":  # chipped paint: the metal under it
+		for k in int(wear * 12):
+			_blob(img, rng, Vector2(rng.randf() * n, rng.randf() * n), rng.randf_range(0.8, 2.2), under)
+	for k in int(wear * 16):  # scratches
+		var a := Vector2(rng.randf() * n, rng.randf() * n)
+		var d := Vector2.RIGHT.rotated(rng.randf() * TAU)
+		var len := rng.randf_range(5, 18)
+		var col: Color = c1.lightened(0.35) if mat == "metal" else (c1.darkened(0.35) if mat == "wood" else under.lightened(0.2))
+		for t in int(len):
+			var q := a + d * t
+			img.set_pixel(posmod(int(floorf(q.x)), n), posmod(int(floorf(q.y)), n), col)
+	for k in int(wear * 7):  # dents: a dark pit, a light rim
+		var at := Vector2(rng.randf() * n, rng.randf() * n)
+		var r := rng.randf_range(1.0, 2.2)
+		_blob(img, rng, at + Vector2(-0.6, -0.6), r + 0.6, img.get_pixel(int(at.x) % n, int(at.y) % n).lightened(0.25))
+		_blob(img, rng, at, r, img.get_pixel(int(at.x) % n, int(at.y) % n).darkened(0.3))
+	if mat == "metal":  # rust
+		var rust: float = look.get("rust", 0.0)
+		for k in int(rust * 14):
+			var at := Vector2(rng.randf() * n, rng.randf() * n)
+			var r := rng.randf_range(2.0, 6.0)
+			for j in int(r * r * 2.5):
+				var q := at + Vector2(rng.randfn(0, r * 0.6), rng.randfn(0, r * 0.6))
+				var rc := Color(0.55, 0.28, 0.12).lerp(Color(0.78, 0.45, 0.2), rng.randf())
+				img.set_pixel(int(q.x + n * 4) % n, int(q.y + n * 4) % n, rc)
+	return ImageTexture.create_from_image(img)
+
+
+static func _blob(img: Image, rng: RandomNumberGenerator, at: Vector2, r: float, col: Color) -> void:
+	var n := img.get_width()
+	for y in range(int(at.y - r) - 1, int(at.y + r) + 2):
+		for x in range(int(at.x - r) - 1, int(at.x + r) + 2):
+			var wob := r * (0.85 + 0.3 * sin(atan2(y - at.y, x - at.x) * 3.0 + at.x))
+			if Vector2(x, y).distance_to(at) <= wob:
+				img.set_pixel((x + n * 4) % n, (y + n * 4) % n, col)
 
 
 static var _stone: ImageTexture

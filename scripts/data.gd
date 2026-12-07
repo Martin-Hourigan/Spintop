@@ -157,7 +157,10 @@ static func shape_stats(sh: Dictionary, stats: Dictionary) -> Dictionary:
 const PAINTS := [Color(0.95, 0.55, 0.2), Color(0.88, 0.25, 0.22), Color(0.95, 0.82, 0.25), Color(0.4, 0.75, 0.35),
 	Color(0.25, 0.7, 0.75), Color(0.3, 0.45, 0.9), Color(0.6, 0.38, 0.85), Color(0.92, 0.5, 0.7),
 	Color(0.92, 0.92, 0.9), Color(0.2, 0.2, 0.24)]
-const PATTERNS := ["classic", "solid", "two-tone", "stripes", "band", "dots"]
+const PATTERNS := ["classic", "solid", "two-tone", "stripes", "band", "dots", "camo", "speckle", "check", "racing"]
+const PAINTED_PATTERNS := ["camo", "speckle", "check", "racing"]  # (painted on, over the whole ring)
+## A paint's finish: dull, between, shiny (a clear coat), metal-flake.
+const FINISHES := ["matte", "satin", "gloss", "metallic"]
 const START_PAINT := {"color": 0, "color2": 9, "pattern": "classic", "icon": ""}
 ## Icons for the middle of the top, as little pictures ('#' filled).
 const ICONS := {
