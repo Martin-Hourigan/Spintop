@@ -17,6 +17,7 @@ const Roster = preload("res://scripts/roster.gd")
 const PitHud = preload("res://scripts/pit_hud.gd")
 const PIT_SAVE := "user://pit.json"
 const SAVE_V := 3
+static var true_sim := false  # TRUE SIM: the tops are real 3D bodies (set by the menu)
 
 var rng := RandomNumberGenerator.new()
 var leagues := {}  # id -> {roster, done (the day it was last on), paid}
@@ -41,6 +42,9 @@ var nodes: Array = []  # this fight's tops, in order
 func _ready() -> void:
 	rng.randomize()
 	shot_costs = true
+	if true_sim:
+		Engine.physics_ticks_per_second = Data.TRUE_SIM.ticks
+		Engine.max_physics_steps_per_frame = 32
 	arena = ArenaScript.new()
 	add_child(arena)
 	arena.build()
@@ -91,6 +95,12 @@ func new_game() -> void:
 
 func to_main_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = 8
 
 
 func fight_now() -> Dictionary:
@@ -277,11 +287,17 @@ func _start() -> void:
 	var turn := randf() * TAU
 	for i in n:
 		var e: Dictionary = roster[ev.tops[i]]
-		_launch_top(nodes[i], turn + TAU * i / n, rng.randf_range(e.launch[0], e.launch[1]), false)
-		nodes[i].state = "dropping"
-		nodes[i].hover = Data.HOVER
-		nodes[i].drop_v = 0.0
-		nodes[i].drop_wait = randf_range(0.0, 0.25)
+		var power := rng.randf_range(e.launch[0], e.launch[1])
+		_launch_top(nodes[i], turn + TAU * i / n, power, false)
+		if true_sim:  # a real body: dropped in from above where it'll land, spun for real
+			var t = nodes[i]
+			t.go_live(_at3(t.p) + Vector3(0, Data.HOVER * 0.6, 0), Vector3(t.v.x, 0, t.v.y), t.spin / t.max_spin)
+			t.clashed.connect(_on_clash)
+		else:
+			nodes[i].state = "dropping"
+			nodes[i].hover = Data.HOVER
+			nodes[i].drop_v = 0.0
+			nodes[i].drop_wait = randf_range(0.0, 0.25)
 	fight_time = 0.0
 	pick = -1
 	mode = "watch"
@@ -325,11 +341,19 @@ func can_fire(t) -> bool:
 func _process(dt: float) -> void:
 	_shake = maxf(0.0, _shake - dt)
 	end_wait = maxf(0.0, end_wait - dt)
-	if mode == "watch":
+	if mode == "watch" and true_sim:  # (physics runs the tops: faster is the clock faster - and more physics steps, each as small)
+		var speed: int = Data.PIT.speed[1 if fast else 0]
+		Engine.time_scale = speed
+		Engine.physics_ticks_per_second = Data.TRUE_SIM.ticks * speed
+		step_true(dt)
+	elif mode == "watch":
+		Engine.time_scale = 1.0
 		for k in Data.PIT.speed[1 if fast else 0]:
 			step_watch(dt)
 			if mode != "watch":
 				break
+	else:
+		Engine.time_scale = 1.0
 	for t in nodes:
 		if is_instance_valid(t):
 			t.show_frame(dt)
@@ -357,6 +381,53 @@ func step_watch(dt: float) -> void:
 		if t.spin > best.spin:
 			best = t
 	_settle(nodes.find(best))
+
+
+# ── TRUE SIM ─────────────────────────────────────────────────────────────────
+
+func _physics_process(dt: float) -> void:
+	if not true_sim or mode != "watch":
+		return
+	var pull: float = Data.PIT.pull[0] + Data.PIT.pull[1] * fight_time
+	for t in nodes:
+		t.live_step(dt, pull)
+
+
+## A frame of a TRUE SIM fight: physics moves the tops; the fight's own rules
+## still run (weapons, shots, mines, dashes) and what they do to the tops goes
+## back into their bodies. Last one spinning wins.
+func step_true(dt: float) -> void:
+	fight_time += dt
+	var was := {}
+	for t in nodes:
+		was[t] = [t.v, t.spin]
+	_gear(dt)
+	_puffs_step(dt)
+	_bullets_step(dt)
+	_bombs_step(dt)
+	_flashes_step(dt)
+	_mines_step(dt)
+	for t in nodes:
+		t.live_apply(was[t][0], was[t][1])
+	if fight_time < 1.5:  # (landing)
+		return
+	var alive := nodes.filter(func(t): return t.spinning())
+	if alive.size() > 1 and fight_time < Data.PIT.time:
+		return
+	Engine.time_scale = 1.0
+	if alive.is_empty():
+		_settle(-1)
+		return
+	var best = alive[0]
+	for t in alive:
+		if t.spin > best.spin:
+			best = t
+	_settle(nodes.find(best))
+
+
+func _on_clash(_other, at: Vector3) -> void:
+	contacts += 1
+	arena.sparks(at, 2.0)
 
 
 func _settle(slot: int) -> void:

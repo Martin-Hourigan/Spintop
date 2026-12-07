@@ -1644,9 +1644,9 @@ func update_label() -> String:
 		"checking":
 			return "CHECKING..."
 		"latest":
-			return "NO NEW VERSION" if update_note > 0.0 else "CHECK FOR UPDATES"
+			return "UP TO DATE" if update_note > 0.0 else "UPDATE"
 		"new":
-			return "UPDATE TO " + update_tag
+			return "UPDATE TO " + update_tag.to_upper()
 		"downloading":
 			var size := download.get_body_size()
 			if size > 0:
@@ -1656,7 +1656,7 @@ func update_label() -> String:
 			return "INSTALL " + update_tag
 		"download_failed":
 			return "FAILED. RETRY"
-	return "CHECK FOR UPDATES"
+	return "UPDATE"
 
 
 func update_tap() -> void:

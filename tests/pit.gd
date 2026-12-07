@@ -9,7 +9,7 @@ var fails := 0
 
 
 func _initialize() -> void:
-	create_timer(90.0).timeout.connect(func():  # (a broken script mustn't hang it)
+	create_timer(150.0).timeout.connect(func():  # (a broken script mustn't hang it)
 		print("TIMED OUT")
 		quit(1))
 	g = load("res://scenes/pit.tscn").instantiate()
@@ -260,6 +260,30 @@ func _run() -> void:
 	sa.free()
 	sb.free()
 	bt.free()
+	# TRUE SIM: real 3D bodies
+	g.get_script().true_sim = true
+	Engine.physics_ticks_per_second = Data.TRUE_SIM.ticks
+	g._clear_nodes()
+	g.league = ""
+	g.mode = "town"
+	g.leagues.metal.done = 0
+	g.go("metal")
+	g.just_watch()
+	check(g.nodes.all(func(t): return t.live and t.spinning()), "TRUE SIM: the tops are real bodies, dropped in spinning")
+	var y0: float = g.nodes[0]._rb.global_position.y
+	for k in 240:
+		await physics_frame
+	var upright: Array = g.nodes.filter(func(t): return t.spinning() and t._rb.global_basis.y.y > 0.85)
+	check(g.nodes[0]._rb.global_position.y < y0 and upright.size() >= 1, "  they've landed and spin upright (held by their spin)", "%d upright" % upright.size())
+	g.fast = true
+	var frames := 0
+	while g.mode == "watch" and frames < 6000:
+		await physics_frame
+		frames += 1
+	Engine.time_scale = 1.0
+	check(g.mode == "result", "  ...and fight it out to a result", "winner %d after %d steps, %d clashes" % [g.winner, frames, g.contacts])
+	g.get_script().true_sim = false
+	Engine.physics_ticks_per_second = 60
 	print("PIT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
 

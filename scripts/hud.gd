@@ -66,6 +66,9 @@ func menu_buttons() -> Dictionary:
 		out["continue"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
 		y += 28
 	out["play"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
+	if not LADDER_ON:
+		out["true"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
+		y += 28
 	if SWARM_ON:
 		out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
 		y += 28
@@ -232,7 +235,11 @@ func _tap(p: Vector2) -> void:
 				if LADDER_ON:
 					game.play()
 				else:
+					load("res://scripts/pit.gd").true_sim = false
 					get_tree().change_scene_to_file("res://scenes/pit.tscn")
+			elif mb.has("true") and mb["true"].has_point(p):  # THE PIT, the tops real 3D bodies
+				load("res://scripts/pit.gd").true_sim = true
+				get_tree().change_scene_to_file("res://scenes/pit.tscn")
 			elif mb.has("swarm") and mb.swarm.has_point(p):
 				get_tree().change_scene_to_file("res://scenes/swarm.tscn")
 			elif mb.update.grow(3).has_point(p):
@@ -566,6 +573,7 @@ func _draw_menu() -> void:
 		_button(mb.play, "LADDER" if SWARM_ON else "PLAY", Pal.GOLD)
 	if not LADDER_ON:
 		_button(mb.play, "PLAY", Pal.GOLD)
+		_button(mb["true"], "TRUE SIM", Pal.PAPER_DARK)
 	if mb.has("swarm"):
 		_button(mb.swarm, "SWARM", Pal.GOLD)
 	var u: Rect2 = mb.update

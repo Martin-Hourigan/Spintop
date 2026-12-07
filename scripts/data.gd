@@ -215,6 +215,11 @@ const TIPS := {
 	"flat": {"name": "FLAT", "drive": 2.2, "grip": 0.5, "drain": 2.4, "atk": 1.15},
 }
 const OPPOSITE_SPIN := 1.25  # tops spinning opposite ways hit each other this much harder
+## TRUE SIM (THE PIT, the other way to play it): tops are real 3D bodies.
+## A real top's spin holds it up; the engine doesn't do that, so a force
+## does - HOLD (to upright) and STEADY (against wobbling), both by how much
+## spin it has left.
+const TRUE_SIM := {"hold": 60.0, "steady": 6.0, "ticks": 180}
 const SPIN_GRAB := 0.35  # how much a clash carries each top along the way the other's blades move there
 ## How a top picks what to fire at (THE PIT): the nearest, the weakest (least
 ## spin), the strongest (most), or one it won't let go of.

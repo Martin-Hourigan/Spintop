@@ -65,6 +65,7 @@ var _edge_dr := PackedFloat32Array()
 var edge_max := 0.7  # its outline's furthest reach
 var base_mass := 1.0  # its weight without what it's carrying
 var ammo := {}  # weapon -> shots left (empty: no limit)
+var live := false  # TRUE SIM: a real 3D body the whole fight (its blades, hub, disc, tip), spun for real
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
 var _casting := true  # the sun's shadow on (off while it's up: the one under it shows where it lands)
 var _rb: RigidBody3D  # stopped / knocked out: the body physics moves
@@ -640,6 +641,18 @@ func ready(id: String) -> bool:
 
 ## How it looks this frame (stopped or out: physics moves it).
 func show_frame(dt: float) -> void:
+	if live and _rb != null:  # TRUE SIM: the body's where physics put it; the hub kept turned to its target
+		position = _rb.global_position
+		var up := _rb.global_basis.y.normalized()
+		hub_yaw = lerp_angle(hub_yaw, face_yaw, clampf(dt * 6.0, 0.0, 1.0))
+		var fwd := Vector3(sin(hub_yaw), 0, cos(hub_yaw))
+		var right := up.cross(fwd).normalized()
+		if right.length() > 0.01:
+			var s := Data.TOP_SCALE * size
+			_hub.global_basis = Basis(right * s, up * s, right.cross(up).normalized() * s)
+		var bm2: StandardMaterial3D = _blur.material_override
+		bm2.albedo_color.a = clampf((minf(spin * TURN, TURN_MOST) - 22.0) / 40.0, 0.0, 0.35) if state == "spinning" else 0.0
+		return
 	if _rb != null:
 		if _rb.global_position.y < -12.0:
 			_rb.freeze = true
@@ -764,12 +777,150 @@ func face(d: Vector2) -> void:
 		face_yaw = atan2(d.x, d.y)
 
 
+# ── TRUE SIM: a real body the whole fight ────────────────────────────────────
+
+const W_MAX := 50.0  # its spin (radians a second) at its most (its blades move little enough a physics step to hit each other)
+
+## Made a real body: its blades (one solid piece each), its hub, its weight
+## disc, its tip (sharp: a point; ball: a ball; flat: a wide pad); dropped in
+## from `at`, moving `vel`, spun `frac` of its most.
+func go_live(at: Vector3, vel: Vector3, frac: float) -> void:
+	if _rb != null:
+		return
+	live = true
+	state = "spinning"
+	if _push:
+		_push.queue_free()
+		_push = null
+	var u := Data.TOP_SCALE * size
+	_rb = RigidBody3D.new()
+	_rb.top_level = true
+	_rb.collision_layer = FALLEN_LAYER
+	_rb.collision_mask = WORLD_LAYER | FALLEN_LAYER
+	_rb.mass = mass
+	_rb.continuous_cd = true
+	_rb.contact_monitor = true
+	_rb.max_contacts_reported = 4
+	_rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	_rb.center_of_mass = Vector3(0, 0.22 * u, 0)
+	_rb.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	_rb.angular_damp = {"sharp": 0.03, "ball": 0.05, "flat": 0.09}.get(tip_kind, 0.05)
+	var pm := PhysicsMaterial.new()
+	pm.friction = {"sharp": 0.12, "ball": 0.3, "flat": 0.7}.get(tip_kind, 0.3)
+	pm.bounce = 0.45
+	_rb.physics_material_override = pm
+	# the blades: each one a solid piece from the hub out to its outline
+	var per := TAU / maxf(1.0, _edge_blades)
+	var y0 := (0.43 - (0.04 + 0.06 * _edge_thick)) * u
+	var y1 := (0.43 + 0.02) * u
+	for b in _edge_blades:
+		var pts := PackedVector3Array()
+		for k in 7:
+			var a := per * b + per * k / 6.0
+			var r := Shapes.blade_r(_edge_style, float(k) / 6.0, _edge_length) * u
+			var dir := Vector3(cos(a), 0, sin(a))
+			for y in [y0, y1]:
+				pts.append(dir * r + Vector3(0, y, 0))
+				pts.append(dir * 0.3 * u + Vector3(0, y, 0))
+		var cvx := ConvexPolygonShape3D.new()
+		cvx.points = pts
+		var cs := CollisionShape3D.new()
+		cs.shape = cvx
+		_rb.add_child(cs)
+	for part in [[0.33 * u, 0.2 * u, 0.45 * u], [0.42 * u, 0.1 * u, 0.29 * u], [0.15 * u, 0.2 * u, 0.14 * u]]:  # the hub, the disc, the tip's cone
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = part[0]
+		cyl.height = part[1]
+		cs.shape = cyl
+		cs.position = Vector3(0, part[2], 0)
+		_rb.add_child(cs)
+	var foot := CollisionShape3D.new()  # what it spins on
+	if tip_kind == "flat":
+		var pad := CylinderShape3D.new()
+		pad.radius = 0.11 * u
+		pad.height = 0.03 * u
+		foot.shape = pad
+		foot.position = Vector3(0, 0.015 * u, 0)
+	else:
+		var ball := SphereShape3D.new()
+		ball.radius = (0.02 if tip_kind == "sharp" else 0.05) * u
+		foot.shape = ball
+		foot.position = Vector3(0, ball.radius, 0)
+	_rb.add_child(foot)
+	add_child(_rb)
+	_rb.global_transform = Transform3D(Basis.IDENTITY, at)
+	var sc := _tilt.scale
+	remove_child(_tilt)
+	_rb.add_child(_tilt)
+	_tilt.transform = Transform3D(Basis.from_scale(sc), Vector3.ZERO)
+	_body.rotation = Vector3.ZERO
+	_rb.linear_velocity = vel
+	_rb.angular_velocity = Vector3.UP * W_MAX * clampf(frac, 0.05, 1.0) * spin_dir
+	_rb.body_entered.connect(_on_hit)
+
+
+signal clashed(other, at: Vector3)
+
+
+func _on_hit(other: Node) -> void:
+	if other is RigidBody3D and other.get_parent() != null and other.get_parent().get("live"):
+		clashed.emit(other.get_parent(), (_rb.global_position + other.global_position) * 0.5)
+
+
+## Each physics step: kept upright by its spin (a top's spin holds it up -
+## the less spin, the less it does: slow, it wobbles and falls), pulled to
+## the middle (`pull`); where it is, how fast, how much spin, read back. Out
+## over the rim or fallen over: out / toppled.
+func live_step(dt: float, pull: float) -> void:
+	if _rb == null or state != "spinning":
+		return
+	var up := _rb.global_basis.y.normalized()
+	var w: Vector3 = _rb.angular_velocity
+	var w_spin := w.dot(up)
+	var frac := clampf(absf(w_spin) / W_MAX, 0.0, 1.0)
+	var lean_axis := up.cross(Vector3.UP)
+	var lean := asin(clampf(lean_axis.length(), 0.0, 1.0))
+	var wobble := w - up * w_spin
+	var hold := Data.TRUE_SIM.hold * frac * mass
+	_rb.apply_torque(lean_axis.normalized() * lean * hold - wobble * Data.TRUE_SIM.steady * frac * mass if lean_axis.length() > 0.0001 else -wobble * Data.TRUE_SIM.steady * frac * mass)
+	var flat_p := Vector2(_rb.global_position.x, _rb.global_position.z)
+	if pull > 0.0 and flat_p.length() > 0.1:
+		_rb.apply_central_force(-Vector3(flat_p.x, 0, flat_p.y).normalized() * pull * mass)
+	p = flat_p
+	v = Vector2(_rb.linear_velocity.x, _rb.linear_velocity.z)
+	spin = frac * max_spin
+	_angle = _rb.global_basis.get_euler().y  # (for where its blades are)
+	if flat_p.length() > Data.ARENA_R + 0.35 or _rb.global_position.y < -0.3:
+		state = "out"
+	elif lean > 1.0 or frac < 0.05:
+		spin = 0.0
+		state = "toppled"
+
+
+## The fight's rules changed it (a weapon's hit, a dash, its own recoil, spin
+## lost to a shot): the body made to match - its speed, its spin.
+func live_apply(v_was: Vector2, spin_was: float) -> void:
+	if _rb == null or state != "spinning":
+		return
+	var dv := v - v_was
+	if dv.length() > 0.0001:
+		_rb.linear_velocity += Vector3(dv.x, 0, dv.y)
+	if spin_was > 0.01 and absf(spin - spin_was) > 0.0001:
+		var up := _rb.global_basis.y.normalized()
+		var w: Vector3 = _rb.angular_velocity
+		var w_spin := w.dot(up)
+		_rb.angular_velocity = w + up * w_spin * (spin / spin_was - 1.0)
+
+
 ## Out of spin: it falls over (physics from here).
 func topple() -> void:
 	if state != "spinning":
 		return
 	spin = 0.0
 	state = "toppled"
+	if live:  # (it's a body already: it just falls)
+		return
 	var lean_dir := Vector3(_tilt.rotation.z, 0, -_tilt.rotation.x)  # the way it leans
 	if lean_dir.length() < 0.01:
 		lean_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
@@ -780,6 +931,8 @@ func topple() -> void:
 ## Knocked out over the rim: thrown up and outward (physics from here).
 func fly_out() -> void:
 	state = "out"
+	if live:
+		return
 	var out := Vector3(v.x, 0, v.y)
 	var axis := Vector3.UP.cross(out.normalized())
 	_become_body(out.normalized() * clampf(out.length() * 0.8, 2.6, 4.0) + Vector3(0, 4.5, 0),
