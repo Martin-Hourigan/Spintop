@@ -58,6 +58,11 @@ var spin_dir := 1.0  # 1: counterclockwise (seen from above), -1: clockwise
 var _edge_style = 1.0  # its blades' outline (for where they hit): shape, how many, how long
 var _edge_blades := 4
 var _edge_length := 0.5
+var _edge_thick := 0.5
+const EDGE_N := 128  # its outline, looked up: how far out, how steeply it changes, at so many angles round
+var _edge_r := PackedFloat32Array()
+var _edge_dr := PackedFloat32Array()
+var edge_max := 0.7  # its outline's furthest reach
 var base_mass := 1.0  # its weight without what it's carrying
 var ammo := {}  # weapon -> shots left (empty: no limit)
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
@@ -210,6 +215,8 @@ func _build(look: Dictionary) -> void:
 	_edge_style = Shapes.style_value(look.get("style", "hook"))
 	_edge_blades = blades
 	_edge_length = length
+	_edge_thick = look.get("thick", 0.5)
+	_make_edge_table()
 	var ringmat := StandardMaterial3D.new()
 	ringmat.vertex_color_use_as_albedo = true
 	ringmat.roughness = 0.4
@@ -548,16 +555,64 @@ func fall_in() -> void:
 ## How far its blades reach out towards a direction (an angle on the bowl,
 ## x/z) right now - a blade's tip that way, or the gap between two.
 func edge(world_angle: float) -> float:
-	return _edge_local(world_angle + _angle)
+	return _tab(_edge_r, world_angle + _angle)
 
 
 ## How steep its outline is there (0: a smooth curve, 1: a blade's edge
 ## head-on) - a steep edge hits hard, a round lobe glances off.
 func edge_steep(world_angle: float) -> float:
-	var a := world_angle + _angle
-	var r := _edge_local(a)
-	var dr := (_edge_local(a + 0.03) - _edge_local(a - 0.03)) / 0.06
+	var r := _tab(_edge_r, world_angle + _angle)
+	var dr := _tab(_edge_dr, world_angle + _angle)
 	return absf(dr) / sqrt(r * r + dr * dr)
+
+
+## Its outline's outward normal at a direction (on the bowl, x/z), right now.
+func outline_normal(world_angle: float) -> Vector2:
+	var r := _tab(_edge_r, world_angle + _angle)
+	var dr := _tab(_edge_dr, world_angle + _angle)
+	var radial := Vector2(cos(world_angle), sin(world_angle))
+	var tangent := radial * dr + Vector2(-radial.y, radial.x) * r
+	return Vector2(tangent.y, -tangent.x).normalized()
+
+
+## Its blades' band, that way: how high its middle is (the ground, the ring's
+## height, how it's leaning that way) and half how thick.
+func ring_band(dir: Vector2) -> Vector2:
+	var r := edge(atan2(dir.y, dir.x))
+	var lean := 0.0
+	if _tilt:
+		lean = r * (dir.x * sin(_tilt.rotation.z) - dir.y * sin(_tilt.rotation.x))
+	var u := Data.TOP_SCALE * size
+	return Vector2(height_at(p) + 0.43 * u + lean, (0.05 + 0.06 * _edge_thick) * u)
+
+
+## Its body under the blades (what still meets when the blades pass over or under).
+func core_radius() -> float:
+	return 0.42 * Data.TOP_SCALE * size
+
+
+## How fast its blades turn (radians a second; the way _angle goes).
+func turn_rate() -> float:
+	return minf(spin * TURN, TURN_MOST) * spin_dir
+
+
+func _make_edge_table() -> void:
+	_edge_r.resize(EDGE_N)
+	_edge_dr.resize(EDGE_N)
+	edge_max = 0.0
+	for i in EDGE_N:
+		var a := TAU * i / EDGE_N
+		_edge_r[i] = _edge_local(a)
+		_edge_dr[i] = (_edge_local(a + 0.01) - _edge_local(a - 0.01)) / 0.02
+		edge_max = maxf(edge_max, _edge_r[i])
+
+
+func _tab(arr: PackedFloat32Array, a: float) -> float:
+	if arr.is_empty():
+		return Data.TOP_R * size
+	var f := fposmod(a, TAU) / TAU * EDGE_N
+	var i0 := int(f) % EDGE_N
+	return lerpf(arr[i0], arr[(i0 + 1) % EDGE_N], f - floorf(f))
 
 
 func _edge_local(a: float) -> float:

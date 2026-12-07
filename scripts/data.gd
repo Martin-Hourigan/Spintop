@@ -215,6 +215,7 @@ const TIPS := {
 	"flat": {"name": "FLAT", "drive": 2.2, "grip": 0.5, "drain": 2.4, "atk": 1.15},
 }
 const OPPOSITE_SPIN := 1.25  # tops spinning opposite ways hit each other this much harder
+const SPIN_GRAB := 0.35  # how much a clash carries each top along the way the other's blades move there
 ## How a top picks what to fire at (THE PIT): the nearest, the weakest (least
 ## spin), the strongest (most), or one it won't let go of.
 const AIMS := {"nearest": "THE NEAREST", "weakest": "THE WEAKEST", "strongest": "THE STRONGEST", "grudge": "ONE IT WON'T LET GO"}

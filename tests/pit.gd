@@ -31,15 +31,11 @@ func frames(n: int) -> void:
 ## Watch the fight to its end (at most 70 s); how close the two tops came.
 func watch() -> float:
 	var t := 0.0
-	var closest := INF
+	var c0: int = g.contacts
 	while g.mode == "watch" and t < 70.0:
 		g.step_watch(1.0 / 30.0)
 		t += 1.0 / 30.0
-		if g.nodes.size() == 2 and g.nodes[0].spinning() and g.nodes[1].spinning():
-			var d: Vector2 = g.nodes[1].p - g.nodes[0].p
-			var toward := atan2(d.y, d.x)
-			closest = minf(closest, d.length() - g.nodes[0].edge(toward) - g.nodes[1].edge(toward + PI))
-	return closest
+	return 0.0 if g.contacts > c0 else INF  # (their shapes touched)
 
 
 func _run() -> void:
@@ -228,6 +224,41 @@ func _run() -> void:
 		steep.append(bt.edge_steep(TAU * k / 32.0))
 	steep.sort()
 	check(steep[-1] > 0.5 and steep[0] < 0.2, "  some of its outline's steep (hits hard), some smooth (glances)")
+	# shape against shape: up and down, and the spin's sideways knock
+	var sa = _top()
+	var sb = _top()
+	g.add_child(sa)
+	g.add_child(sb)
+	for t in [sa, sb]:
+		t.setup({"mass": 1.0, "drain": 0.0, "drive": 0.0, "spin": 80.0, "scale": 1.0, "color": Color.WHITE, "spikes": 4, "style": "hook", "length": 0.8}, {}, 0)
+		t.state = "spinning"
+		t.spin = 70.0
+		t.max_spin = 80.0
+	sa.p = Vector2(-0.55, 0)
+	sb.p = Vector2(0.55, 0)
+	var level: Dictionary = g._contact(sa, sb)
+	sa._tilt.rotation = Vector3(0, 0, 0.6)  # leaning hard: its blades tip up over the other's
+	var leaning: Dictionary = g._contact(sa, sb)
+	check(not level.is_empty() and level.steep_a + level.steep_b >= 0.0 and (leaning.is_empty() or leaning.steep_a == 0.0), "SHAPES: blades meet shape to shape; leaning hard, they pass over (only the bodies can meet)")
+	sa._tilt.rotation = Vector3.ZERO
+	sa.v = Vector2(2, 0)
+	sb.v = Vector2(-2, 0)
+	g._pair_wait.clear()
+	var hit_side := false
+	for k in 20:  # (some turn of the blades where they meet)
+		sa._angle = k * 0.3
+		sb._angle = k * 0.2
+		sa.p = Vector2(-0.5, 0)
+		sb.p = Vector2(0.5, 0)
+		sa.v = Vector2(2, 0)
+		sb.v = Vector2(-2, 0)
+		g._pair_wait.clear()
+		g._collide(sa, sb)
+		if absf(sa.v.y) > 0.3:
+			hit_side = true
+	check(hit_side, "  a clash knocks them sideways too (the blades' spin where they meet)")
+	sa.free()
+	sb.free()
 	bt.free()
 	print("PIT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)

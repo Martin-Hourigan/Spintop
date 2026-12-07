@@ -218,8 +218,21 @@ with a fixed, nearly isometric camera.
   The blades' turning is part of the simulation (what you see is where
   they are). Each hit's strength x (0.6 + 1.2 x how steep the outline is
   there): a blade's edge head-on hits hard, a round lobe glances off.
-- Not real 3D shape collision (only along the line between the two
-  middles; blades don't hook round each other).
+- (Replaced by the shape-against-shape version below.)
+
+## Martin: "option 2 for now; full simulation later as a test if wanted"
+- Built: SHAPE AGAINST SHAPE at blade height. Each top's outline (looked
+  up at 128 angles) turned as it is now; each one's outline points facing
+  the other (+-70 deg, every ~6 deg) tested inside the other's outline; the
+  deepest point in is the contact - its push is along the other outline's
+  real normal there (so they snag and glance off at angles, not just along
+  the line between them). Height: each top's blade band (the ground, the
+  ring's height, its lean that way, half its thickness); bands that miss
+  pass over / under - only the bodies underneath (r 0.42) can meet. Spin:
+  each top is carried along the way the other's blades move at the contact
+  (x 0.35 of the hit x that top's spin). Edge steepness as before.
+- Option 1 (Godot's own 3D physics for the spinning tops) not tried: kept
+  as a test to swap in if wanted.
 
 ## Built (v0.19) - MY CALLS
 - THE PIT shows only names over the tops (no spin bars).

@@ -56,6 +56,7 @@ var aim_at := Vector2.ZERO  # where (on the bowl)
 var aim_shown := false  # a finger's down: the aim shows
 var mines: Array = []  # {p, team, owner, arm, hit, push, node, gone}
 var blast_hits_own := true  # a missile's blast hits its own side too
+var contacts := 0  # times tops have touched (a count, for checking)
 var shot_costs := false  # every shot pushes its top back and costs it spin (THE PIT)
 var puffs: Array = []  # a dash's fire and smoke: {node, v, life, grow}
 var auto_dash := true  # your top dashes by itself (the ladder: it all plays itself)
@@ -508,41 +509,84 @@ func _rim(t, held := false) -> void:
 func _collide(a, b) -> void:
 	if not a.spinning() or not b.spinning():
 		return
-	var d: Vector2 = b.p - a.p
-	var dist := d.length()
-	if dist >= a.radius() + b.radius() + 0.5 or dist < 0.001:
+	var c := _contact(a, b)
+	if c.is_empty():
 		return
-	var toward := atan2(d.y, d.x)  # (a to b on the bowl)
-	var touch: float = a.edge(toward) + b.edge(toward + PI)  # their blades as they are now: tip to tip, or into a gap
-	if dist >= touch:
-		return
-	var n := d / dist
-	var push := touch - dist
-	a.p -= n * push * b.mass / (a.mass + b.mass)
-	b.p += n * push * a.mass / (a.mass + b.mass)
-	var closing: float = (a.v - b.v).dot(n)
+	contacts += 1
+	var n: Vector2 = c.n  # (pushes a away from b)
+	a.p += n * c.depth * b.mass / (a.mass + b.mass)
+	b.p -= n * c.depth * a.mass / (a.mass + b.mass)
+	var closing: float = -(a.v - b.v).dot(n)
 	var key := "%d:%d" % [a.get_instance_id(), b.get_instance_id()]
 	if closing <= 0.0 or _pair_wait.has(key):
 		return
 	_pair_wait[key] = 0.08
 	var e := 0.6
 	var j: float = (1.0 + e) * closing / (1.0 / a.mass + 1.0 / b.mass)
-	a.v -= n * j / a.mass
-	b.v += n * j / b.mass
+	a.v += n * j / a.mass
+	b.v -= n * j / b.mass
 	var against: float = Data.OPPOSITE_SPIN if a.spin_dir != b.spin_dir else 1.0  # spinning opposite ways: harder
-	var edge_a: float = 0.6 + 1.2 * a.edge_steep(toward)  # a blade's edge hitting head-on: hard; a round lobe: a glance
-	var edge_b: float = 0.6 + 1.2 * b.edge_steep(toward + PI)
+	var edge_a: float = 0.6 + 1.2 * c.steep_a  # a blade's edge hitting head-on: hard; a round lobe: a glance
+	var edge_b: float = 0.6 + 1.2 * c.steep_b
 	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass * against * edge_b
 	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass * against * edge_a
-	a.v -= n * kick_a * a.steady
-	b.v += n * kick_b * b.steady
+	a.v += n * kick_a * a.steady
+	b.v -= n * kick_b * b.steady
+	# each is carried along the way the other's blades are moving where they touched (a spin's sideways knock)
+	var q: Vector2 = c.point
+	var surf_a: Vector2 = a.turn_rate() * Vector2((q - a.p).y, -(q - a.p).x)
+	var surf_b: Vector2 = b.turn_rate() * Vector2((q - b.p).y, -(q - b.p).x)
+	if surf_b.length() > 0.01:
+		a.v += surf_b.normalized() * Data.SPIN_GRAB * j * (b.spin / b.max_spin) / a.mass
+	if surf_a.length() > 0.01:
+		b.v += surf_a.normalized() * Data.SPIN_GRAB * j * (a.spin / a.max_spin) / b.mass
 	var hard := closing + (kick_a + kick_b) * 0.5
 	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass) * against * edge_b)
 	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass) * against * edge_a)
-	var at: Vector2 = (a.p + b.p) * 0.5
-	arena.sparks(_at3(at), hard)
+	arena.sparks(_at3(q), hard)
 	if a == you or b == you:
 		_shake = clampf(hard * 0.05, 0.0, 0.25)
+
+
+## Where two tops' shapes meet, if they do: their blade outlines as they're
+## turned right now, shape against shape - each one's outline (round where
+## it faces the other) tested inside the other's - the deepest point in.
+## If their blade bands miss each other up and down (one leaning, higher on
+## the slope), only their bodies underneath can meet. {depth, point, n (out
+## from b, towards a), steep_a, steep_b}; none: {}.
+func _contact(a, b) -> Dictionary:
+	var d: Vector2 = b.p - a.p
+	var dist := d.length()
+	if dist >= a.edge_max + b.edge_max or dist < 0.001:
+		return {}
+	var dir := d / dist
+	var band_a: Vector2 = a.ring_band(dir)
+	var band_b: Vector2 = b.ring_band(-dir)
+	if absf(band_a.x - band_b.x) > band_a.y + band_b.y:  # blades pass over / under: only the bodies
+		var touch: float = a.core_radius() + b.core_radius()
+		if dist >= touch:
+			return {}
+		return {"depth": touch - dist, "point": a.p + dir * a.core_radius(), "n": -dir, "steep_a": 0.0, "steep_b": 0.0}
+	var best := {}
+	var deepest := 0.0
+	for pass_i in 2:
+		var x = a if pass_i == 0 else b  # its outline's points...
+		var y = b if pass_i == 0 else a  # ...inside this one's?
+		var toward := atan2((y.p - x.p).y, (y.p - x.p).x)
+		for k in range(-12, 13):
+			var ang := toward + k * 0.1
+			var q: Vector2 = x.p + Vector2(cos(ang), sin(ang)) * x.edge(ang)
+			var rel: Vector2 = q - y.p
+			var at := atan2(rel.y, rel.x)
+			var depth: float = y.edge(at) - rel.length()
+			if depth > deepest:
+				deepest = depth
+				var out: Vector2 = y.outline_normal(at)  # (out of y, there)
+				best = {"depth": depth, "point": q,
+					"n": out if pass_i == 0 else -out,
+					"steep_a": x.edge_steep(ang) if pass_i == 0 else y.edge_steep(at),
+					"steep_b": y.edge_steep(at) if pass_i == 0 else x.edge_steep(ang)}
+	return best
 
 
 ## Spin lost to a hit (a guard blocks some).
