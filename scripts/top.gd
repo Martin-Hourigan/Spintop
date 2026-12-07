@@ -257,6 +257,31 @@ func _build(look: Dictionary) -> void:
 	rm.material_override = ringmat
 	rm.position = Vector3(0, ring_y, 0)
 	_body.add_child(rm)
+	# its edges worn where it gets hit (the tips, the leading edges): paint
+	# chipped to the metal; wood rubbed pale; metal scuffed bright
+	var edge_wear: float = look.get("wear", 0.0)
+	if edge_wear > 0.05:
+		var wmesh := Shapes.ring_wear(look.get("style", "hook"), blades, length, look.get("thick", 0.5), edge_wear, int(look.get("seed", 1)) + 7)
+		if wmesh != null:
+			var wm := MeshInstance3D.new()
+			wm.mesh = wmesh
+			var wmat := StandardMaterial3D.new()
+			match look.get("material", ""):
+				"wood":
+					wmat.albedo_color = color.lightened(0.3)
+					wmat.roughness = 0.9
+				"metal":
+					wmat.albedo_color = Color(0.86, 0.87, 0.9)
+					wmat.metallic = 0.9
+					wmat.roughness = 0.18
+				_:
+					wmat.albedo_color = Color(0.6, 0.61, 0.65)
+					wmat.metallic = 0.6
+					wmat.roughness = 0.35
+			wm.material_override = wmat
+			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wm.position = Vector3(0, ring_y, 0)
+			_body.add_child(wm)
 	if pattern == "band":
 		var band := TorusMesh.new()
 		band.inner_radius = 0.24
