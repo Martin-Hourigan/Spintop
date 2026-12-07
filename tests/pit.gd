@@ -51,6 +51,10 @@ func _run() -> void:
 	check(g.league == "wood" and g.mode == "bet" and g.card.size() == Data.PIT.basic_duels, "WOOD: %d duels" % Data.PIT.basic_duels)
 	check(g.roster.all(func(e): return e.material == "wood" and e.gear.is_empty() and e.tip in Data.TIPS), "  plain wooden tops, each with a tip (sharp, ball, flat)")
 	check(g.nodes.all(func(t): return t.spin_loss > 0.0), "  their spin runs down")
+	g.hud._tap(g.hud.town_button().get_center())
+	check(g.mode == "town" and g.is_open("wood"), "  < TOWN: back to town mid-league")
+	g.go("wood")
+	check(g.league == "wood" and g.event == 0 and g.mode == "bet", "  back in: where you left off")
 	g.choose(0)
 	g.stake = 5
 	g.hud._tap(g.hud.stake_rects()[3].get_center())

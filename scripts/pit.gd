@@ -52,11 +52,9 @@ func _ready() -> void:
 	layer.add_child(hud)
 	if not _load():
 		new_game()
-	if league != "" and event < card.size():
-		_setup_event()
-	else:
-		league = ""
-		mode = "town"
+	league = ""  # (it always opens in town; a league you were in picks up where you left it)
+	card = []
+	mode = "town"
 	_dev_args.call_deferred()
 
 
@@ -136,10 +134,30 @@ func go(id: String) -> void:
 		leagues[id].paid = true
 	league = id
 	roster = leagues[id].roster
-	card = Roster.card(roster, rng, id)
-	event = 0
+	var lg: Dictionary = leagues[id]
+	if int(lg.get("card_day", 0)) == day and int(lg.get("event", 0)) < lg.get("card", []).size():
+		card = lg.card  # (back today: where you left off)
+		event = int(lg.event)
+	else:
+		card = Roster.card(roster, rng, id)
+		event = 0
+		lg.card = card
+		lg.card_day = day
+	lg.event = event
 	_save()
 	_setup_event()
+
+
+## < TOWN: out of the league (its next fight waits for you, today).
+func leave_league() -> void:
+	if mode != "bet":
+		return
+	leagues[league].event = event
+	_clear_nodes()
+	league = ""
+	card = []
+	mode = "town"
+	_save()
 
 
 ## HOME: sleep - the fights nobody watched (every league), the night, your
@@ -368,6 +386,7 @@ func next() -> void:
 	match mode:
 		"result":
 			event += 1
+			leagues[league].event = event
 			if event >= card.size():
 				leagues[league].done = day
 				mode = "leagueend"
@@ -437,14 +456,11 @@ func _load() -> bool:
 	coins = int(d.coins)
 	day = int(d.day)
 	bet_wins = int(d.bet_wins)
-	league = d.league
-	card = d.card
-	for ev in card:
-		ev.tops = ev.tops.map(func(x): return int(x))
-	event = int(d.event)
-	if league != "":
-		roster = leagues[league].roster
-		if event >= card.size():
-			leagues[league].done = day
-			league = ""
+	for id in leagues:  # (a league's card for today, if you'd been in)
+		for ev in leagues[id].get("card", []):
+			ev.tops = ev.tops.map(func(x): return int(x))
+		if leagues[id].has("event"):
+			leagues[id].event = int(leagues[id].event)
+			leagues[id].card_day = int(leagues[id].get("card_day", 0))
+	league = ""
 	return true

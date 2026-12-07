@@ -27,6 +27,11 @@ func _input(e: InputEvent) -> void:
 
 # ── Where things are ─────────────────────────────────────────────────────────
 
+## On the bet screen: back to town.
+func town_button() -> Rect2:
+	return Rect2(4, 40, 44, 15)
+
+
 func menu_button() -> Rect2:
 	return Rect2(4, 16, 34, 14)
 
@@ -106,6 +111,9 @@ func _tap(p: Vector2) -> void:
 						game.go(id)
 					return
 		"bet":
+			if town_button().grow(3).has_point(p):
+				game.leave_league()
+				return
 			var rr := row_rects()
 			for i in rr.size():
 				if rr[i].has_point(p):
@@ -281,6 +289,9 @@ func _draw_bet(ev: Dictionary) -> void:
 	var title: String = Data.LEAGUES[game.league].name.replace(" LEAGUE", "") + (" DUEL" if ev.kind == "duel" else " FREE-FOR-ALL")
 	draw_rect(Rect2(0, 14, s.x, 22), Color(0, 0, 0, 0.4))
 	_mid(18, title, Pal.GOLD, 2)
+	var tb := town_button()
+	draw_rect(tb, Color(0, 0, 0, 0.5))
+	_text(tb.position + Vector2(4, 4), "< TOWN", Pal.PAPER)
 	_draw_tags(false)
 	var pr := bet_panel()
 	_paper(pr)
