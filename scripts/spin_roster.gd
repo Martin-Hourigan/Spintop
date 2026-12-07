@@ -117,7 +117,7 @@ static func record(roster: Array, ids: Array, winner: int) -> void:
 static func simulate(roster: Array, rng: RandomNumberGenerator, fights: int) -> void:
 	for f in fights:
 		var n := 2 if rng.randf() < 0.65 else rng.randi_range(4, 6)
-		var ids := pick(roster.size(), n, rng)
+		var ids := pick(ROSTER, n, rng)
 		var weights := []
 		var total := 0.0
 		for i in ids:
@@ -149,7 +149,7 @@ static func card(roster: Array, rng: RandomNumberGenerator) -> Array:
 	var out := []
 	for kind in ["duel", "duel", "ffa", "duel", "ffa"]:
 		var n := 2 if kind == "duel" else rng.randi_range(4, 6)
-		out.append({"kind": kind, "tops": pick(roster.size(), n, rng)})
+		out.append({"kind": kind, "tops": pick(ROSTER, n, rng)})
 	return out
 
 

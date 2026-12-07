@@ -418,3 +418,27 @@ All MY CALLS (scripts/spincity.gd, spin_roster.gd, spin_sim.gd; tests/spincity.g
   commentary box, x3 speed. Last one spinning wins (45 s: longest spin).
 - $100 start, goal $1,000 for a top of your own (just a message so far).
   Testing mode: $100,000, own save.
+
+### SPIN CITY v0.27: the town
+Martin (2026-12-08):
+- No walking inside the arena: tap and go to the thing. Walking is for the streets (arena, store, house).
+- Store upgrades: a bicycle, then a faster one ("a 10 speed"), a street map.
+- Find tops: build them, fish parts out of the trash, the plants. "Make assumptions and push."
+All MY CALLS (scripts/spin_town.gd; spincity.gd):
+- **Town:** a 20x34-tile street grid (16 px tiles) that scrolls with you. It's dark until you've been near, and the STREET MAP shows it all.
+  - Places: SPIN CITY (the arena), TOY STORE, HOME, SCRAPYARD, a park with trees.
+  - Six bins on the streets.
+  - Tap a place: walk to its door along the streets, then go in.
+- **Arena:** BOOKIE / FORM / THE PIT / EXIT are instant taps.
+- **TOY STORE:**
+  - BICYCLE $40 (on foot 34 px/s, bike 75).
+  - TEN-SPEED $150, needs the bike (125).
+  - STREET MAP $25 (reveals the town; a MAP button, tap a place to go).
+  - A SHOP TOP $1,000 (strong).
+- **Searching:** bins (55%), park trees (60%) and the SCRAPYARD (75%). Each can be searched once a day; a glint shows the ones not searched yet.
+  - Parts are a BODY (size, weight, colour), a TIP (stamina, grip) or a RING (spikes, hits), with quality 0.9-1.1.
+  - Bins have household junk, trees acorns / conkers / thorns, the scrapyard metal (cog, hubcap, bearing, saw blade).
+- **HOME:**
+  - WORKBENCH: pick a body + tip (+ ring) and build. You hold one top; a new one replaces it. Personality is random.
+  - SLEEP.
+- **Your top:** the BOOKIE offers ENTER YOUR TOP ($10). It takes the last top's place in that fight. A win pays a purse: $40 for a duel, $80 for a free-for-all. You can bet on it too, and it has its own record and form.

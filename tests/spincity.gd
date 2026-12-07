@@ -31,13 +31,18 @@ func _run() -> void:
 	check(kinds.has("duel") and kinds.has("ffa"), "  duels and free-for-alls", str(kinds))
 	var od: Array = Roster.odds(g.roster, g.card[0].tops)
 	check(od.size() == 2 and od.all(func(x): return x >= 1.1), "  odds for the first fight", str(od))
-	# walk to the bookie
-	g.tap(g.PLACES.bookie.rect.get_center())
-	for k in 200:
+	# the streets: tap the arena - you walk there (along the streets), then in
+	check(g.mode == "street", "you start on the street, by home")
+	var arena: Dictionary = g.Town.PLACES.arena
+	g.go_to(Vector2(arena.block.get_center() * g.Town.TILE))
+	check(not g.route.is_empty(), "  tap SPIN CITY: a way there", str(g.route.size()))
+	var walked := 0.0
+	while g.mode == "street" and walked < 40.0:
 		g._process(1.0 / 30.0)
-		if g.mode != "hub":
-			break
-	check(g.mode == "bookie", "tap the bookie: you walk there, the window opens", g.mode)
+		walked += 1.0 / 30.0
+	check(g.mode == "hall", "  walked there on foot (%.0f s), inside" % walked, g.mode)
+	g.tap(g.HALL.bookie.rect.get_center())
+	check(g.mode == "bookie", "inside: tap the bookie - straight there", g.mode)
 	g.tap(g.bookie_rows()[0].get_center())
 	check(g.pick == 0, "  tap a top: backed")
 	g.stake = 10
@@ -53,7 +58,7 @@ func _run() -> void:
 	check(g.event == 1 and g.coins == expect, "  paid out right (winner %d, $%d)" % [w, g.coins])
 	check(g.sim.lines.size() > 1, "  the commentator talked", str(g.sim.lines.map(func(l): return l[0])))
 	# a free-for-all, just watched
-	g._back_to_hall()
+	g.mode = "hall"
 	g.event = 2
 	g.just_watch()
 	var n: int = g.sim.tops.size()
@@ -62,8 +67,43 @@ func _run() -> void:
 		g._process(1.0 / 30.0)
 		t += 1.0 / 30.0
 	check(n >= 4 and g.mode == "result", "a free-for-all of %d plays out (%.0f s)" % [n, t])
+	# the store: a bicycle - faster
+	g.coins = 500
+	var foot: float = g.speed()
+	g.buy("bike")
+	check(g.items.has("bike") and g.coins == 460 and g.speed() > foot, "TOY STORE: a bicycle ($40) - faster about town")
+	check(not g.can_buy("top"), "  a shop top: $1,000 - not yet")
+	g.buy("map")
+	check(g.items.has("map") and g.seen(Vector2i(19, 33)), "  the street map: the whole town seen")
+	# searching: a bin, once a day
+	g.parts = []
+	var tries := 0
+	while g.parts.size() < 3 and tries < 200:  # (luck: look till something turns up)
+		g.searched = {}
+		g.search("bin1", "trash")
+		tries += 1
+	check(g.parts.size() >= 2, "searching bins: parts turn up", str(g.parts))
+	g.search("bin1", "trash")
+	check(g.found_text[0][0].begins_with("YOU'VE LOOKED"), "  once a day each")
+	# the workbench: a top of your own from a body and a tip
+	g.parts = [{"id": "tin_lid", "q": 1.0}, {"id": "nail", "q": 1.0}, {"id": "forks", "q": 1.0}]
+	g.open_bench()
+	check(g.can_build(), "WORKBENCH: a body and a tip - you can build")
+	g.build_top()
+	check(g.has_mine() and g.roster.size() == 17 and g.parts.is_empty() and g.mine().spikes == 4, "  built: your top (forks - 4 spikes), the parts used", str(g.mine().get("spikes")))
+	# enter it in the next fight
+	g.event = 0
+	g._open_bookie()
+	g.enter_top()
+	check(g.fight_now().tops.has(16) and g.coins == 460 - 25 - 10, "  entered in a fight ($10)", str(g.coins))
+	g.just_watch()
+	t = 0.0
+	while g.mode == "watch" and t < 60.0:
+		g._process(1.0 / 30.0)
+		t += 1.0 / 30.0
+	check(g.mode == "result" and g.mine().wins + g.mine().losses == 1, "  it fought (%s); a win pays the purse: %d" % ["won" if g.prize > 0 else "lost", g.prize])
 	# sleep
-	g._back_to_hall()
+	g.mode = "hall"
 	var before: int = g.coins
 	g.sleep()
 	check(g.day == 2 and g.coins == before + 10 and g.event == 0, "HOME: a new day, $10 pocket money, a new card")
