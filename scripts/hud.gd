@@ -73,7 +73,15 @@ func menu_buttons() -> Dictionary:
 		out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
 		y += 28
 	out["update"] = Rect2(s.x * 0.5 - 60, y + 34, 120, 16)
+	out["settings"] = Rect2(s.x * 0.5 - 60, y + 54, 120, 16)
 	return out
+
+
+## The settings panel (over the menu): testing mode, BACK.
+func settings_rects() -> Dictionary:
+	var s := _size()
+	return {"panel": Rect2(14, s.y * 0.5 - 60, s.x - 28, 120), "testing": Rect2(28, s.y * 0.5 - 22, s.x - 56, 26),
+		"back": Rect2(s.x * 0.5 - 40, s.y * 0.5 + 26, 80, 20)}
 
 
 ## Top-left before a fight / in the shop: back to the menu.
@@ -228,8 +236,18 @@ func _tap(p: Vector2) -> void:
 		return
 	match game.mode:
 		"menu":
+			if game.settings_open:
+				var sr := settings_rects()
+				if sr.testing.has_point(p):
+					game.toggle_testing()
+				elif sr.back.has_point(p):
+					game.settings_open = false
+				return
 			var mb := menu_buttons()
-			if mb.has("continue") and mb["continue"].has_point(p):
+			load("res://scripts/pit.gd").test_mode = game.testing
+			if mb.has("settings") and mb.settings.grow(2).has_point(p):
+				game.settings_open = true
+			elif mb.has("continue") and mb["continue"].has_point(p):
 				game.continue_run()
 			elif mb.play.has_point(p):
 				if LADDER_ON:
@@ -594,7 +612,7 @@ func _draw_menu() -> void:
 	_mid(46, "PICK A TOP. BET. WATCH IT FIGHT.", Pal.PAPER)
 	var mb := menu_buttons()
 	var first: Rect2 = mb.values()[0]
-	var last: Rect2 = mb.update
+	var last: Rect2 = mb.settings
 	_box(Rect2(first.position.x - 14, first.position.y - 12, first.size.x + 28, last.end.y - first.position.y + 22), Color(0.08, 0.07, 0.09, 0.72), Pal.GOLD.darkened(0.3), 10)
 	if mb.has("continue"):
 		_button(mb["continue"], "CONTINUE", Pal.GOLD)
@@ -612,6 +630,23 @@ func _draw_menu() -> void:
 	_center(u, u.position.y + 4, game.update_label(), Pal.PAPER)
 	var ver: String = "V" + game.Update.current()
 	_text(Vector2(s.x - 6 - _w(ver), s.y - 12), ver, Pal.PAPER_DARK)
+	var st: Rect2 = mb.settings
+	_box(st, Color(1, 1, 1, 0.08), Pal.PAPER_DARK, 8, false)
+	_center(st, st.position.y + 4, "SETTINGS", Pal.PAPER)
+	if game.testing:
+		_text(Vector2(6, s.y - 12), "TESTING MODE", Pal.GOLD)
+	if game.settings_open:
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.6))
+		var sr := settings_rects()
+		_paper(sr.panel)
+		_center(sr.panel, sr.panel.position.y + 8, "SETTINGS", Pal.INK, 2)
+		var tr: Rect2 = sr.testing
+		_box(tr, Pal.GOLD if game.testing else Pal.PAPER_DARK, Pal.INK.lerp(Pal.PAPER_DARK, 0.4), 6, false)
+		_text(tr.position + Vector2(8, 4), "TESTING MODE", Pal.INK)
+		_text(tr.position + Vector2(8, 14), "$100,000, NO BET LIMIT", Pal.PENCIL)
+		var onoff := "ON" if game.testing else "OFF"
+		_text(Vector2(tr.end.x - 8 - _w(onoff, 2), tr.position.y + 6), onoff, Pal.INK, 2)
+		_button(sr.back, "BACK", Pal.GOLD)
 
 
 func _back() -> void:

@@ -260,6 +260,11 @@ func _run() -> void:
 	sa.free()
 	sb.free()
 	bt.free()
+	# testing mode: $100,000, no betting limit
+	g.get_script().test_mode = true
+	g.new_game()
+	check(g.coins == Data.TESTING_MONEY and g.bet_cap() >= 1000000 and g.save_path() != g.PIT_SAVE, "TESTING MODE: $100,000, no betting limit, its own save")
+	g.get_script().test_mode = false
 	# TRUE SIM: real 3D bodies
 	g.get_script().true_sim = true
 	Engine.physics_ticks_per_second = Data.TRUE_SIM.ticks

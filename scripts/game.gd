@@ -24,6 +24,8 @@ var paint := {}  # your top's colours, pattern, icon (kept between runs)
 var shape := {}  # its shape: the workshop's steps (kept between runs, fitted to your material)
 var shape_before := {}  # ...as it was when the workshop opened (its stats shown against it)
 var tab := "shape"  # the workshop's tab: shape or paint
+var testing := false  # SETTINGS: testing mode (THE PIT: $100,000, no betting limit, its own save)
+var settings_open := false
 var material_flash := 0.0  # a step up refused (not enough material): the material flashes
 const SAVE := "user://spintop.cfg"
 var paused := false
@@ -1364,6 +1366,12 @@ func shape_step(key: String, step: int) -> bool:
 	return true
 
 
+## SETTINGS: testing mode on / off (saved).
+func toggle_testing() -> void:
+	testing = not testing
+	_save()
+
+
 ## Change part of the paint (color / color2: a PAINTS index, pattern, icon).
 func set_paint(key: String, value) -> void:
 	paint[key] = value
@@ -1403,6 +1411,7 @@ func _load_paint() -> void:
 	var cf := ConfigFile.new()
 	if DisplayServer.get_name() == "headless" or cf.load(SAVE) != OK:
 		return
+	testing = bool(cf.get_value("settings", "testing", false))
 	for key in paint:
 		paint[key] = cf.get_value("paint", key, paint[key])
 	for key in shape:
@@ -1425,6 +1434,7 @@ func _save() -> void:
 		cf.set_value("paint", key, paint[key])
 	for key in shape:
 		cf.set_value("shape", key, shape[key])
+	cf.set_value("settings", "testing", testing)
 	cf.save(SAVE)
 
 

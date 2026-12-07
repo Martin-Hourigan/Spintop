@@ -444,6 +444,7 @@ const LEAGUES := {
 	"powered": {"name": "POWERED LEAGUE", "line": "WEAPONS AND GEAR. DUELS AND A FREE-FOR-ALL.", "material": "", "deposit": 300},
 }
 ## The most you can bet: more as you win bets (wins, the most).
+const TESTING_MONEY := 100000  # testing mode (settings): what you start THE PIT with
 const BET_CAPS := [[0, 20], [3, 50], [8, 100], [15, 250], [25, 1000], [40, 5000], [60, 25000], [90, 1000000000]]
 ## What a basic top's made of: its colour, and what it does to it - weight,
 ## how hard it hits, how much of a hit it shrugs off.

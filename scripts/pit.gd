@@ -18,6 +18,7 @@ const PitHud = preload("res://scripts/pit_hud.gd")
 const PIT_SAVE := "user://pit.json"
 const SAVE_V := 3
 static var true_sim := false  # TRUE SIM: the tops are real 3D bodies (set by the menu)
+static var test_mode := false  # testing mode (the menu's settings): $100,000, no betting limit, its own save
 
 var rng := RandomNumberGenerator.new()
 var leagues := {}  # id -> {roster, done (the day it was last on), paid}
@@ -83,7 +84,7 @@ func new_game() -> void:
 	leagues = {}
 	for id in Data.LEAGUES:
 		leagues[id] = {"roster": Roster.make(Data.PIT.roster, rng, id), "done": 0, "paid": Data.LEAGUES[id].deposit == 0}
-	coins = Data.PIT.start
+	coins = Data.TESTING_MONEY if test_mode else Data.PIT.start
 	day = 1
 	bet_wins = 0
 	league = ""
@@ -91,6 +92,10 @@ func new_game() -> void:
 	event = 0
 	mode = "town"
 	_save()
+
+
+func save_path() -> String:
+	return "user://pit_test.json" if test_mode else PIT_SAVE
 
 
 func to_main_menu() -> void:
@@ -110,6 +115,8 @@ func fight_now() -> Dictionary:
 ## The most you can bet now (it grows with the bets you've won), and the next
 ## step: [wins needed, that limit] (none: []).
 func bet_cap() -> int:
+	if test_mode:
+		return Data.BET_CAPS[-1][1]
 	var cap := 0
 	for c in Data.BET_CAPS:
 		if bet_wins >= c[0]:
@@ -496,7 +503,7 @@ func _camera(dt: float) -> void:
 func _save() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var f := FileAccess.open(PIT_SAVE, FileAccess.WRITE)
+	var f := FileAccess.open(save_path(), FileAccess.WRITE)
 	if f == null:
 		return
 	var resume := event if mode == "bet" or mode == "watch" else event + 1  # (a fight that's over: the one after)
@@ -505,9 +512,9 @@ func _save() -> void:
 
 
 func _load() -> bool:
-	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(PIT_SAVE):
+	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(save_path()):
 		return false
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PIT_SAVE))
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path()))
 	if typeof(d) != TYPE_DICTIONARY or int(d.get("v", 0)) != SAVE_V:
 		return false  # (none, or an older kind: a new one)
 	leagues = d.leagues
