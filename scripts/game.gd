@@ -510,8 +510,11 @@ func _collide(a, b) -> void:
 		return
 	var d: Vector2 = b.p - a.p
 	var dist := d.length()
-	var touch: float = a.radius() + b.radius()
-	if dist >= touch or dist < 0.001:
+	if dist >= a.radius() + b.radius() + 0.5 or dist < 0.001:
+		return
+	var toward := atan2(d.y, d.x)  # (a to b on the bowl)
+	var touch: float = a.edge(toward) + b.edge(toward + PI)  # their blades as they are now: tip to tip, or into a gap
+	if dist >= touch:
 		return
 	var n := d / dist
 	var push := touch - dist
@@ -527,13 +530,15 @@ func _collide(a, b) -> void:
 	a.v -= n * j / a.mass
 	b.v += n * j / b.mass
 	var against: float = Data.OPPOSITE_SPIN if a.spin_dir != b.spin_dir else 1.0  # spinning opposite ways: harder
-	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass * against
-	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass * against
+	var edge_a: float = 0.6 + 1.2 * a.edge_steep(toward)  # a blade's edge hitting head-on: hard; a round lobe: a glance
+	var edge_b: float = 0.6 + 1.2 * b.edge_steep(toward + PI)
+	var kick_a: float = (1.6 + 4.4 * b.atk * b.spin / b.max_spin) * sqrt(b.mass) / a.mass * against * edge_b
+	var kick_b: float = (1.6 + 4.4 * a.atk * a.spin / a.max_spin) * sqrt(a.mass) / b.mass * against * edge_a
 	a.v -= n * kick_a * a.steady
 	b.v += n * kick_b * b.steady
 	var hard := closing + (kick_a + kick_b) * 0.5
-	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass) * against)
-	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass) * against)
+	_hurt(a, (1.5 + hard * 1.4) * b.atk * sqrt(b.mass / a.mass) * against * edge_b)
+	_hurt(b, (1.5 + hard * 1.4) * a.atk * sqrt(a.mass / b.mass) * against * edge_a)
 	var at: Vector2 = (a.p + b.p) * 0.5
 	arena.sparks(_at3(at), hard)
 	if a == you or b == you:

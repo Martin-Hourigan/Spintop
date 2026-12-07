@@ -208,6 +208,19 @@ with a fixed, nearly isometric camera.
 - Clockwise or counterclockwise, per top / owner (a recurring player's
   preference); opposite spins smack into each other right away.
 
+## Martin, 2026-12-07 (blades)
+- Simulate the tops hitting their spikes into each other, not just circles.
+
+## Built (after v0.21, not released) - MY CALLS
+- Two tops touch where their blade outlines meet along the line between
+  them, as the blades are turned right now (a tip that way reaches out; a
+  gap lets them closer) - so they catch and chatter as the blades go round.
+  The blades' turning is part of the simulation (what you see is where
+  they are). Each hit's strength x (0.6 + 1.2 x how steep the outline is
+  there): a blade's edge head-on hits hard, a round lobe glances off.
+- Not real 3D shape collision (only along the line between the two
+  middles; blades don't hook round each other).
+
 ## Built (v0.19) - MY CALLS
 - THE PIT shows only names over the tops (no spin bars).
 - Every owner always spins one way (half clockwise, half counter). The top

@@ -55,6 +55,9 @@ var spin_loss := Data.SPIN_LOSS  # spin lost over time, x its drain (0: only hit
 var centre_pull := 0.0  # a pull to the middle of the bowl (THE PIT: so tops always meet)
 var tip_kind := "ball"
 var spin_dir := 1.0  # 1: counterclockwise (seen from above), -1: clockwise
+var _edge_style = 1.0  # its blades' outline (for where they hit): shape, how many, how long
+var _edge_blades := 4
+var _edge_length := 0.5
 var base_mass := 1.0  # its weight without what it's carrying
 var ammo := {}  # weapon -> shots left (empty: no limit)
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
@@ -204,6 +207,9 @@ func _build(look: Dictionary) -> void:
 	var rm := MeshInstance3D.new()
 	var length: float = look.get("length", 0.5)
 	rm.mesh = Shapes.ring(look.get("style", "hook"), blades, cols, color, length, look.get("thick", 0.5))
+	_edge_style = Shapes.style_value(look.get("style", "hook"))
+	_edge_blades = blades
+	_edge_length = length
 	var ringmat := StandardMaterial3D.new()
 	ringmat.vertex_color_use_as_albedo = true
 	ringmat.roughness = 0.4
@@ -512,6 +518,7 @@ func step(dt: float) -> void:
 	v *= exp(-(grip * 0.8 + Data.AIR) * dt)
 	p += v * dt
 	spin -= (drain + v.length() * Data.SPEED_DRAIN) * spin_loss * dt
+	_angle += minf(spin * TURN, TURN_MOST) * dt * spin_dir  # (the blades turn here: where they are is where they hit)
 	if spin <= 0.0:
 		topple()
 
@@ -536,6 +543,27 @@ func fall_in() -> void:
 		return
 	state = "out"
 	_become_body(Vector3(v.x, 0, v.y) * 0.6, Vector3(randf_range(-3, 3), minf(spin * 0.45, 20.0), randf_range(-3, 3)))
+
+
+## How far its blades reach out towards a direction (an angle on the bowl,
+## x/z) right now - a blade's tip that way, or the gap between two.
+func edge(world_angle: float) -> float:
+	return _edge_local(world_angle + _angle)
+
+
+## How steep its outline is there (0: a smooth curve, 1: a blade's edge
+## head-on) - a steep edge hits hard, a round lobe glances off.
+func edge_steep(world_angle: float) -> float:
+	var a := world_angle + _angle
+	var r := _edge_local(a)
+	var dr := (_edge_local(a + 0.03) - _edge_local(a - 0.03)) / 0.06
+	return absf(dr) / sqrt(r * r + dr * dr)
+
+
+func _edge_local(a: float) -> float:
+	var per := TAU / maxf(1.0, _edge_blades)
+	var t := fposmod(a, per) / per
+	return Shapes.blade_r(_edge_style, t, _edge_length) * Data.TOP_SCALE * size + reach
 
 
 ## How long its aimed gear (or DASH) takes to charge.
@@ -575,7 +603,8 @@ func show_frame(dt: float) -> void:
 	if _push and is_inside_tree():
 		_push.global_position = global_position + Vector3(0, 0.3 * Data.TOP_SCALE * size, 0)
 	var turn := minf(spin * TURN, TURN_MOST)
-	_angle += turn * dt * spin_dir
+	if state != "spinning":  # (spinning: step() turns it)
+		_angle += turn * dt * spin_dir
 	var bm: StandardMaterial3D = _blur.material_override
 	bm.albedo_color.a = clampf((turn - 22.0) / 40.0, 0.0, 0.35)
 	_body.rotation.y = _angle

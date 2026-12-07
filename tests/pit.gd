@@ -36,7 +36,9 @@ func watch() -> float:
 		g.step_watch(1.0 / 30.0)
 		t += 1.0 / 30.0
 		if g.nodes.size() == 2 and g.nodes[0].spinning() and g.nodes[1].spinning():
-			closest = minf(closest, g.nodes[0].p.distance_to(g.nodes[1].p) - g.nodes[0].radius() - g.nodes[1].radius())
+			var d: Vector2 = g.nodes[1].p - g.nodes[0].p
+			var toward := atan2(d.y, d.x)
+			closest = minf(closest, d.length() - g.nodes[0].edge(toward) - g.nodes[1].edge(toward + PI))
 	return closest
 
 
@@ -202,8 +204,8 @@ func _run() -> void:
 		y.max_spin = 80.0
 		x.spin = 60.0
 		y.spin = 60.0
-		x.p = Vector2(-0.6, 0)
-		y.p = Vector2(0.6, 0)
+		x.p = Vector2(-0.45, 0)
+		y.p = Vector2(0.45, 0)
 		x.v = Vector2(2, 0)
 		y.v = Vector2(-2, 0)
 		g._pair_wait.clear()
@@ -212,6 +214,21 @@ func _run() -> void:
 		x.free()
 		y.free()
 	check(hit[1] > hit[0], "  spinning opposite ways: they hit each other harder", "%.1f > %.1f" % [hit[1], hit[0]])
+	# blades: where they are when they meet
+	var bt = _top()
+	g.add_child(bt)
+	bt.setup({"mass": 1.0, "drain": 0.0, "drive": 0.0, "spin": 80.0, "scale": 1.0, "color": Color.WHITE, "spikes": 4, "style": "fang", "length": 1.0}, {}, 0)
+	var tips := []
+	for k in 16:
+		tips.append(bt.edge(TAU * k / 16.0))
+	tips.sort()
+	check(tips[-1] - tips[0] > 0.2, "BLADES: a top reaches further where a blade points than in a gap", "%.2f to %.2f" % [tips[0], tips[-1]])
+	var steep := []
+	for k in 32:
+		steep.append(bt.edge_steep(TAU * k / 32.0))
+	steep.sort()
+	check(steep[-1] > 0.5 and steep[0] < 0.2, "  some of its outline's steep (hits hard), some smooth (glances)")
+	bt.free()
 	print("PIT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
 
