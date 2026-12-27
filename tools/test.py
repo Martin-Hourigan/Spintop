@@ -19,8 +19,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", r"C:\Users\Martin\Programming\Projects\Games\Godot\Godot_v4.5.1-stable_mono_win64"
     r"\Godot_v4.5.1-stable_mono_win64\Godot_v4.5.1-stable_mono_win64_console.exe")
-SUITES = ["spincity", "pit", "robopit", "spot", "swarm"]
-LIMIT = {"spincity": 90, "pit": 180, "robopit": 180, "spot": 180, "swarm": 120}  # seconds, then it's killed
+SUITES = ["spincity", "pit", "mech", "spot", "swarm"]
+LIMIT = {"spincity": 90, "pit": 180, "mech": 100, "spot": 180, "swarm": 120}  # seconds, then it's killed
 # (file pattern, what it touches: "suite" = all of it, "suite:a,b" = those sections)
 RULES = [
     ("scripts/spin_town.gd", ["spincity:town,store,search,bench,day"]),
@@ -29,14 +29,14 @@ RULES = [
     ("scripts/spincity.gd", ["spincity"]),
     ("scenes/spincity.tscn", ["spincity:town"]),
     ("tests/spincity.gd", ["spincity"]),
-    ("scripts/pit.gd", ["pit", "robopit"]), ("scripts/pit_hud.gd", ["pit", "robopit"]), ("scripts/roster.gd", ["pit", "robopit"]),
-    ("scripts/robopit.gd", ["robopit"]), ("scenes/robopit.tscn", ["robopit"]), ("tests/robopit.gd", ["robopit"]),
+    ("scripts/pit.gd", ["pit"]), ("scripts/pit_hud.gd", ["pit"]), ("scripts/roster.gd", ["pit"]),
+    ("scripts/mech/*.gd", ["mech"]), ("scenes/mech.tscn", ["mech"]), ("tests/mech.gd", ["mech"]),
     ("scenes/pit.tscn", ["pit"]), ("tests/pit.gd", ["pit"]),
     ("scripts/swarm*.gd", ["swarm"]), ("scenes/swarm.tscn", ["swarm"]), ("tests/swarm.gd", ["swarm"]),
     ("tests/spot.gd", ["spot"]),
     # shared by THE PIT and the hidden ladder / swarm: THE PIT's the live one
-    ("scripts/game.gd", ["pit", "robopit"]), ("scripts/top.gd", ["pit", "robopit"]), ("scripts/hud.gd", ["pit"]),
-    ("scripts/data.gd", ["pit", "robopit"]), ("scripts/shapes.gd", ["pit"]), ("scripts/arena.gd", ["pit", "robopit"]),
+    ("scripts/game.gd", ["pit"]), ("scripts/top.gd", ["pit"]), ("scripts/hud.gd", ["pit"]),
+    ("scripts/data.gd", ["pit"]), ("scripts/shapes.gd", ["pit"]), ("scripts/arena.gd", ["pit"]),
     ("scripts/terrain.gd", ["swarm"]),
     ("tests/suite.gd", ["spincity"]),
 ]

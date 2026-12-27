@@ -497,7 +497,7 @@ All MY CALLS (scripts/spin_sim.gd, spin_roster.gd, spincity.gd; tests/spincity.g
 - Saves from before the robots start a new game. Screenshot runs (--shot) never load or save.
 - Seen: fights now end in about 2-13 s, before tops run out of spin, so toppling over rarely happens.
 
-## ROBOT PIT (v0.30, a new menu mode; THE PIT and SPIN CITY left as they were)
+## ROBOT PIT (v0.30; SCRAPPED in v0.31 for MECH ARENA, its menu button and files removed)
 Martin (2026-12-27): "implementing these features slowly has lead to a strange unbalanced development, make a new mode that's 3d with all the robot parts, remove the wood and metal leagues, have an electric powered and nuclear powered league. And have the visuals more pixel gritty textures with crisp polygons like a PS1 game". "Go with assumptions, and make it a mode in the current project".
 All MY CALLS (scripts/robopit.gd extends pit.gd; data.gd FRAMES / ROBO_*; tests/robopit.gd):
 - Plays like THE PIT: town, HOME, betting, FIRE, the normal sim (not TRUE SIM). Own save (robopit.json).
@@ -509,3 +509,39 @@ All MY CALLS (scripts/robopit.gd extends pit.gd; data.gd FRAMES / ROBO_*; tests/
 - Specialised, any slot but a head: HOMING AMMO (RAPID shots become rocket-powered and turn after the target), PIERCING AMMO (shots and lasers go through shields and ignore defences).
 - Look: low-poly (8-sided round things), a gritty 32 px texture on everything (scratches, seams, rivets, grime), lit per vertex, nearest filtering, full resolution (no screen filter, no wobble). Steel-plate bowl with rust and oil, hazard-striped rim, concrete floor, fog.
 - Seen: fights about 4-14 s.
+
+
+## MECH ARENA (v0.31, a new menu mode written from scratch; replaces ROBOT PIT)
+
+Martin: "I really wanted you to not reuse the old code ... the fights are still as insanely quick as
+they were ... forget about the current code base and make a new mode. Again, scrap this new one with
+the electric and nuclear. Keep the ideas, change the values, change how it looks, do a fresh look
+again, and then push." ("Assumption" = go with my calls.)
+
+Own files only: scripts/mech/ (mech_data, mech_sim, mech_look, mech_ui, mech_mode), scenes/mech.tscn,
+tests/mech.gd. Uses none of game.gd / pit.gd / top.gd / arena.gd / roster.gd. (Only the menu button
+and the pixel font are shared.)
+
+Ideas kept: frames with slots + capacity points (STANDARD, FOUR-ARM, GUNNER, TWIN-HEAD, NO-ARMS);
+arm weapons RAPID, LASER, ROCKETS, AXE, FIST, SPEAR, SHIELD; empty arm = weak punch; shoulder
+MISSILES (home slightly, bigger blast, less ammo); BACK MISSILE (one per slot, big blast, aims ahead);
+POWER BANK, BOOSTER, AMMO BANK; heads SENSOR, RADAR, LASER EYE, ARMOUR; specialised HOMING AMMO
+(rapid shots home) and PIERCING AMMO (through shields and armour); one standard spinner size, blades
+differ; rivals fill each slot; ELECTRIC and NUCLEAR leagues.
+
+MY CALLS (all placeholders):
+- The fight: flat round floor, no bowl pulling them together. HP and spin are separate: weapons take
+  HP (and a little spin), spin drains slowly and on clashes/walls. HP 0 = BROKEN, spin 0 = TOPPLED,
+  120 s = JUDGES on HP left. Robots drive, strafe and keep a range (melee close, guns ~3.4 m).
+  Weapons have cooldowns of 1.5-9 s, ammo per fight, beams warn first and can be dodged.
+  Fights run about 25-120 s in the tests (were 4-14 s).
+- No part levels. Parts have points (capacity) and a shop price. All numbers in mech_data.gd.
+- The loop: one robot of your own; GARAGE (tap the frame or a slot to cycle what you own), SHOP
+  (parts and frames), FIGHT the next rival; 5 rivals a league; win pays more each rung, a loss pays
+  $15; beating ELECTRIC opens NUCLEAR (more spin, better rivals). Start $150, RAPID + FIST.
+- Fight is watched, with an X1/X2/X4 speed button. No FIRE button, no betting.
+- The look: flat cel-shaded colours (3 bands) with ink outlines, floodlit night arena, painted rings,
+  terracotta wall panels; the camera follows the pair.
+- The name MECH ARENA is a placeholder.
+- ROBOT PIT's leftover shared code (ROBO_LEAGUES / FRAMES in data.gd, the PS1 bits in top.gd and
+  arena.gd) is unused now; left in place so THE PIT isn't disturbed.
