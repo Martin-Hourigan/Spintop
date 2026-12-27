@@ -401,9 +401,11 @@ func _draw_fx() -> void:
 
 # ── Taps ─────────────────────────────────────────────────────────────────────
 
-func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+## Taps come as touches (a mouse click is turned into one too).
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and not e.pressed:
 		tap(e.position)
+		get_viewport().set_input_as_handled()
 
 
 func tap(p: Vector2) -> void:
