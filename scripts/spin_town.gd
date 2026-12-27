@@ -168,7 +168,7 @@ static func build(body: Dictionary, tip: Dictionary, ring: Dictionary, nm: Strin
 	var e: Dictionary = Roster.make_top(nm, rng)
 	var b: Dictionary = PARTS[body.id]
 	var t: Dictionary = PARTS[tip.id]
-	e.r = b.r * body.q
+	e.r = Roster.SIZE  # (every top's the same size now: the body's weight still counts)
 	e.weight = b.weight * body.q
 	e.color = b.color
 	e.pattern = ["plain", "stripes", "spots"][rng.randi() % 3]
@@ -194,7 +194,6 @@ static func build(body: Dictionary, tip: Dictionary, ring: Dictionary, nm: Strin
 static func shop_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
 	var Roster = load("res://scripts/spin_roster.gd")
 	var e: Dictionary = Roster.make_top(nm, rng)
-	e.r = 12.5
 	e.weight = 1.3
 	e.stamina = 1.3
 	e.atk = 1.25

@@ -97,14 +97,19 @@ func _run() -> void:
 	g.go("powered")
 	check(g.league == "powered" and g.coins == 100 and g.leagues.powered.paid, "POWERED: in for the $300 deposit (once)")
 	check(g.card[-1].kind == "ffa", "  duels and a free-for-all")
-	# ammo, weight, recoil, spin cost
-	g.roster[g.fight_now().tops[0]].gear = {"rapid": 2}
+	# robots: every powered top, every slot filled, one size of spinner
+	check(g.roster.all(func(e): return e.gear.is_empty() and e.shape.size == Data.POWERED_SIZE and e.robot.size() == Data.ROBOT_SLOTS.size()), "ROBOTS: every powered top has a robot, every slot filled; all one size, no old gear")
+	check(g.roster.all(func(e): return e.robot.keys().all(func(k): return e.robot[k][0] in Data.ROBOT_FOR[Data.ROBOT_SLOTS[k]])), "  arms hold arm things, shoulders missiles, the back a back missile")
+	var rob: Dictionary = g.roster[g.fight_now().tops[0]].robot
+	rob.arm_l = ["rapid", 2]
+	rob.arm_r = ["axe", 1]
 	g._setup_event()
 	var gunner = g.nodes[0]
 	var other = g.nodes[1]
+	check(gunner.has_muzzle("arm_l") and gunner.has_muzzle("sh_l") and gunner.has_muzzle("sh_r") and gunner.has_muzzle("back"), "  a robot on the hub: things come out of its hands, shoulders, back")
 	var m0: float = gunner.mass
-	var a0: int = gunner.ammo.rapid
-	check(m0 > gunner.base_mass, "  tops carry their shots: heavier going in", "%.3f > %.3f" % [m0, gunner.base_mass])
+	var a0: int = gunner.ammo.arm_l
+	check(m0 > gunner.base_mass and a0 == Data.ROBOT_PARTS.rapid.ammo[0], "  it carries its shots: heavier going in", "%.3f > %.3f" % [m0, gunner.base_mass])
 	for t in g.nodes:
 		t.state = "spinning"
 		t.hover = 0.0
@@ -112,26 +117,83 @@ func _run() -> void:
 	gunner.p = Vector2(-2, 0)
 	gunner.v = Vector2.ZERO
 	other.p = Vector2(2, 0)
-	gunner.charge.rapid = 0.0
+	other.v = Vector2.ZERO
+	gunner.charge.arm_l = 0.0
 	gunner.face(Vector2.RIGHT)
 	for k in 30:
 		gunner.show_frame(1.0 / 30.0)
 	var s0: float = gunner.spin
-	g.use(gunner, "rapid", other.p, other)
-	check(gunner.ammo.rapid < a0 and gunner.mass < m0, "  a shot: one fewer, lighter", "%d > %d" % [a0, gunner.ammo.rapid])
+	var mz: Vector3 = gunner.muzzle("arm_l")
+	g.robot_fire(gunner, "arm_l", other)
+	check(gunner.ammo.arm_l < a0 and gunner.mass < m0, "  RAPID in a hand: a shot, one fewer, lighter", "%d > %d" % [a0, gunner.ammo.arm_l])
 	check(gunner.v.x < 0.0 and gunner.spin < s0, "  ...it pushes the shooter back and costs it spin")
-	var mz: Vector3 = gunner.muzzle("muzzle")
-	check(g.bullets[-1].p.distance_to(Vector2(mz.x, mz.z)) < 0.7 and mz.x > gunner.p.x + 0.3, "  the shot comes out of the gun's end (the front, facing its target)")
-	gunner.ammo.rapid = 0
-	gunner.charge.rapid = 0.0
+	check(g.bullets[-1].p.distance_to(Vector2(mz.x, mz.z)) < 0.7 and mz.x > gunner.p.x + 0.2 and absf(mz.z) > 0.05, "  the shot comes out of the gun in its hand (in front, off to one side)")
+	check(gunner.swing.get("arm_l", 0.0) > 0.0, "  ...and the arm kicks")
+	gunner.ammo.arm_l = 0
+	gunner.charge.arm_l = 0.0
 	var nb: int = g.bullets.size()
-	g.use(gunner, "rapid", other.p, other)
+	g.robot_fire(gunner, "arm_l", other)
 	check(g.bullets.size() == nb, "  none left: it can't fire")
-	# missiles: out of the side tubes
-	g.roster[g.fight_now().tops[0]].gear = {"missiles": 1}
+	# melee: the axe swings at what's in reach
+	other.p = Vector2(gunner.p.x + gunner.radius() + other.radius() + 0.2, 0)
+	other.v = Vector2.ZERO
+	other.spin = 60.0
+	gunner.charge.arm_r = 0.0
+	gunner.aim_wait = 5.0
+	g._robot_think(gunner, [other], 1.0 / 60.0)
+	check(other.spin < 60.0 and other.v.x > 0.0 and gunner.swing.get("arm_r", 0.0) > 0.0, "AXE: in reach, it swings - a hit, knocked away", "spin %.1f, pushed %.2f" % [other.spin, other.v.x])
+	other.p.x += 2.0
+	other.spin = 60.0
+	gunner.charge.arm_r = 0.0
+	g._robot_think(gunner, [other], 1.0 / 60.0)
+	check(other.spin == 60.0, "  out of reach: it doesn't")
+	var gap: float = gunner.radius() + other.radius() + 0.6
+	other.p = Vector2(gunner.p.x + gap, 0)
+	rob.arm_r = ["spear", 1]
+	gunner.robot = rob.duplicate(true)
+	var spear_reaches: bool = g.in_reach(gunner, other, "arm_r")
+	gunner.robot.arm_r = ["fist", 1]
+	check(spear_reaches and not g.in_reach(gunner, other, "arm_r"), "  a SPEAR reaches further than a FIST")
+	gunner.robot.erase("arm_r")
+	check(gunner.part("arm_r") == "punch" and Data.ROBOT_PARTS.punch.hit[0] < Data.ROBOT_PARTS.fist.hit[0], "  an empty arm punches (weakly)")
+	# rockets: straight, blow up
+	gunner.robot.arm_r = ["rockets", 1]
+	gunner.ammo.arm_r = 8
+	gunner.charge.arm_r = 0.0
+	other.p = Vector2(1.5, 0)
+	other.v = Vector2.ZERO
+	other.spin = 60.0
+	g.robot_fire(gunner, "arm_r", other)
+	for k in 90:
+		g._bullets_step(1.0 / 60.0)
+		g._flashes_step(1.0 / 60.0)
+	check(other.spin < 60.0 and g.bullets.is_empty(), "ROCKETS: fly straight and blow up", "spin %.1f" % other.spin)
+	# missiles: the shoulders' turn after it a little; the back's aims where it'll be
+	other.spin = 60.0
+	other.v = Vector2(0, 2.0)
+	gunner.charge.back = 0.0
+	g.robot_fire(gunner, "back", other)
+	var bm: Dictionary = g.bombs[-1]
+	check(bm.to.y > other.p.y + 1.0 and bm.get("chase", 0.0) == 0.0 and gunner.ammo.back == 0, "BACK MISSILE: one; aimed where it's going, doesn't turn", "lands at %s" % str(bm.to))
+	gunner.charge.sh_l = 0.0
+	g.robot_fire(gunner, "sh_l", other)
+	check(g.bombs[-1].get("chase", 0.0) > 0.0 and g.bombs[-1].blast < bm.blast, "  SHOULDER MISSILES: turn after it a little, a smaller blast")
+	for k in 200:
+		g._bombs_step(1.0 / 60.0)
+		g._flashes_step(1.0 / 60.0)
+	check(g.bombs.is_empty(), "  ...they land")
+	# a whole powered fight plays out
 	g._setup_event()
-	gunner = g.nodes[0]
-	check(gunner.has_muzzle("tube_l") and gunner.has_muzzle("tube_r") and gunner.ammo.missiles == Data.AMMO.missiles[0], "  missiles: a tube either side, %d to go" % Data.AMMO.missiles[0])
+	g.just_watch()
+	var t_watch := 0.0
+	var used := false
+	while g.mode == "watch" and t_watch < 70.0:
+		g.step_watch(1.0 / 30.0)
+		t_watch += 1.0 / 30.0
+		for t in g.nodes:
+			if not t.swing.is_empty():
+				used = true
+	check(g.mode == "result" and used, "  a robot fight: they fire and swing, to a result", "%.1f s" % t_watch)
 	# what they go for
 	var a = g.nodes[0]
 	var t1 = _top()
@@ -150,7 +212,7 @@ func _run() -> void:
 	t1.free()
 	t2.free()
 	# FIRE: back a powered top with a weapon - it waits for you
-	g.roster[g.fight_now().tops[0]].gear = {"homing": 1}
+	g.roster[g.fight_now().tops[0]].robot.arm_l = ["rapid", 1]
 	g._setup_event()
 	g.choose(0)
 	g.stake = 1

@@ -9,7 +9,9 @@ extends RefCounted
 ## it SHATTERS into its parts (body shards, its cap, its tip, its spikes);
 ## run out of spin - it topples over. Now and then something daft happens (a pigeon
 ## wanders in, someone sneezes, a coin's thrown). A commentator calls it.
-## Last one spinning wins.
+## Last one spinning wins. Each is a robot on its top: arms holding guns or
+## melee weapons, missile pods on its shoulders, a big missile on its back -
+## turning to face the nearest, shooting at it, swinging at anything in reach.
 
 const R := 82.0  # the pit's radius (px)
 const MOAT := 14.0  # the moat round it (then the cage, then the crowd)
@@ -17,6 +19,13 @@ const PULL := 0.55  # the slope: towards the middle, per px out
 const DRAG := 0.55
 const OUT_SPEED := 70.0  # over the edge faster than this: out
 const TIME := 45.0
+const Data = preload("res://scripts/data.gd")
+const S := R / Data.ARENA_R  # THE PIT's sizes (metres) to the pit here (px)
+const ROBOT_K := 1.15  # the robot, against the top's size
+## Where each slot sits on the robot (top's radii; x: to its right, y: back
+## from its front): the hands, the shoulder pods, the back.
+const MOUNT := {"arm_l": Vector2(-0.75, -0.55), "arm_r": Vector2(0.75, -0.55), "sh_l": Vector2(-0.55, 0.0),
+	"sh_r": Vector2(0.55, 0.0), "back": Vector2(0.0, 0.6)}
 
 var rng := RandomNumberGenerator.new()
 var tops: Array = []  # {e, p, v, spin, max_spin, hp, max_hp, r, reach, m, angle, state (in, out, down, broken), fly, lean, look, dash, drop}
@@ -31,6 +40,10 @@ var winner := -1  # a place in tops (-1: nobody)
 var _next_event := 8.0
 var _said := {}  # what's been said about whom (not every frame)
 var _pair_wait := {}
+var shots: Array = []  # bullets and rockets: {p, v, owner, hit, push, blast, life}
+var lobs: Array = []  # missiles: {a, to, p, z, t, flight, owner, target, chase, hit, blast, push, big}
+var beams: Array = []  # lasers firing: [from, to, life]
+var blasts: Array = []  # explosions: [p, radius, life]
 
 
 func setup(entries: Array, seed_value: int) -> void:
@@ -50,7 +63,13 @@ func setup(entries: Array, seed_value: int) -> void:
 			"spin": launched, "max_spin": max_spin, "hp": max_hp, "max_hp": max_hp, "drop": Vector2.ZERO, "r": r, "reach": r + e.spike_len * minf(1.0, e.spikes / 3.0),
 			"m": (r / 12.0) * (r / 12.0) * e.weight, "angle": rng.randf() * TAU, "state": "in", "fly": 0.0,
 			"lean": 0.0, "look": Vector2.RIGHT, "dash": rng.randf_range(1.0, 3.0), "z": 0.0,
+			"robot": e.get("robot", {}), "face": a + PI, "charge": {}, "ammo": {}, "swing": {}, "warn": {},
 		})
+		var o: Dictionary = tops[-1]
+		for slot in slots_of(o):
+			o.charge[slot] = pv(o, slot, "charge") * rng.randf_range(0.4, 0.8)
+			if Data.ROBOT_PARTS[part(o, slot)].has("ammo"):
+				o.ammo[slot] = int(Data.ROBOT_PARTS[part(o, slot)].ammo[0])
 	say("AND THEY'RE SPINNING!")
 
 
@@ -72,6 +91,8 @@ func step(dt: float) -> void:
 	t += dt
 	for k in 4:
 		_physics(dt / 4.0)
+	_robots(dt)
+	_shots(dt)
 	_mishaps(dt)
 	_fx(dt)
 	var left := alive()
@@ -127,6 +148,9 @@ func _shatter(o: Dictionary, away: Vector2) -> void:
 		var a2: float = o.angle + TAU * k / maxf(1.0, o.e.spikes)
 		pieces.append({"kind": "spike", "p": o.p + Vector2(cos(a2), sin(a2)) * o.r, "v": base + Vector2(cos(a2), sin(a2)) * rng.randf_range(60, 130),
 			"a": a2, "av": rng.randf_range(-25, 25), "col": col.darkened(0.35), "size": o.e.spike_len + 2.0, "moat": false})
+	for slot in o.robot:  # its robot's parts: its weapons fly off too
+		pieces.append({"kind": "part", "id": o.robot[slot][0], "p": o.p, "v": base + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40, 110),
+			"a": rng.randf() * TAU, "av": rng.randf_range(-15, 15), "col": Color(o.e.color2), "size": 4.0, "moat": false})
 	for k in 14:
 		sparks.append([o.p, Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40, 120), rng.randf_range(0.3, 0.6)])
 	say(_pick(["%s SMASHES TO BITS!", "%s FALLS APART!", "PIECES OF %s EVERYWHERE!"]) % o.e.name)
@@ -256,6 +280,196 @@ func _clash(a: Dictionary, b: Dictionary) -> void:
 		var big = a if a.m >= b.m else b
 		var small = b if big == a else a
 		say(_pick(["%s SLAMS INTO %s!", "%s SENDS %s FLYING!", "WHAM! %s CLOBBERS %s!"]) % [big.e.name, small.e.name])
+
+
+# ── The robots ───────────────────────────────────────────────────────────────
+
+## Its slots (an empty arm still punches).
+func slots_of(o: Dictionary) -> Array:
+	if o.robot.is_empty():
+		return []
+	var out: Array = o.robot.keys()
+	for arm in ["arm_l", "arm_r"]:
+		if not arm in out:
+			out.append(arm)
+	return out
+
+
+func part(o: Dictionary, slot: String) -> String:
+	return o.robot[slot][0] if o.robot.has(slot) else "punch"
+
+
+func pv(o: Dictionary, slot: String, key: String) -> float:
+	return Data.part_val(part(o, slot), key, int(o.robot[slot][1]) if o.robot.has(slot) else 1)
+
+
+## Where a slot is in the pit (fwd: further out along where it faces).
+func mount(o: Dictionary, slot: String, fwd := 0.0) -> Vector2:
+	var f := Vector2.from_angle(o.face)
+	var m: Vector2 = MOUNT[slot]
+	return o.p + (f.rotated(PI / 2.0) * m.x - f * (m.y - fwd)) * o.r * ROBOT_K
+
+
+func _robots(dt: float) -> void:
+	for o in tops:
+		for slot in o.swing.keys():
+			o.swing[slot] = maxf(0.0, o.swing[slot] - dt * 3.0)
+	for o in alive():
+		if o.robot.is_empty():
+			continue
+		var near = _nearest(o)
+		if near == null:
+			continue
+		var want: float = (near.p - o.p).angle()
+		o.face = rotate_toward(o.face, want, dt * 4.0)
+		for slot in slots_of(o):
+			o.charge[slot] -= dt
+			if o.warn.has(slot):  # a laser about to fire
+				o.warn[slot] -= dt
+				if o.warn[slot] <= 0.0:
+					o.warn.erase(slot)
+					_beam(o, slot)
+				continue
+			if o.charge[slot] > 0.0:
+				continue
+			var kind: String = Data.ROBOT_PARTS[part(o, slot)].kind
+			if kind == "melee":  # swings at anything in reach
+				for x in alive():
+					if x != o and x.p.distance_to(o.p) - x.r - o.r * ROBOT_K < pv(o, slot, "reach") * S:
+						_swing(o, slot, x)
+						break
+				continue
+			if o.ammo.get(slot, 1) <= 0 or absf(angle_difference(o.face, want)) > 0.35:
+				continue
+			_fire(o, slot, near)
+
+
+func _swing(o: Dictionary, slot: String, x: Dictionary) -> void:
+	o.charge[slot] = pv(o, slot, "charge")
+	o.swing[slot] = 1.0
+	var dir: Vector2 = (x.p - o.p).normalized()
+	x.v += dir * pv(o, slot, "push") * S
+	o.spin -= pv(o, slot, "spin")
+	var at: Vector2 = x.p - dir * x.r
+	for k in 4:
+		sparks.append([at, Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(30, 80), rng.randf_range(0.15, 0.3)])
+	if part(o, slot) == "axe" and _once(o, "axe", 6.0):
+		say(_pick(["%s TAKES AN AXE TO %s!", "CHOP! %s HACKS AT %s!"]) % [o.e.name, x.e.name])
+	_hurt(x, pv(o, slot, "hit"), dir)
+
+
+func _fire(o: Dictionary, slot: String, target: Dictionary) -> void:
+	var id := part(o, slot)
+	var kind: String = Data.ROBOT_PARTS[id].kind
+	o.charge[slot] = pv(o, slot, "charge")
+	o.swing[slot] = 1.0
+	var f := Vector2.from_angle(o.face)
+	if kind == "beam":  # a warning first, then it fires
+		o.warn[slot] = pv(o, slot, "warn")
+		return
+	if o.ammo.has(slot):
+		o.ammo[slot] -= 1
+	o.v -= f * pv(o, slot, "recoil") * S
+	o.spin -= pv(o, slot, "spin")
+	match kind:
+		"shot", "rocket":
+			var n := int(pv(o, slot, "shots")) if kind == "shot" else 1
+			for k in n:
+				var d := f.rotated(rng.randf_range(-0.08, 0.08))
+				shots.append({"p": mount(o, slot, 0.5), "v": d * pv(o, slot, "speed") * S, "owner": o, "hit": pv(o, slot, "hit"),
+					"push": pv(o, slot, "push") * S, "blast": pv(o, slot, "blast") * S if kind == "rocket" else 0.0, "life": 1.6})
+		"lob":
+			var fl := pv(o, slot, "flight")
+			var to: Vector2 = target.p
+			if Data.ROBOT_PARTS[id].get("lead", false):  # where it's going
+				to = target.p + target.v * fl
+			var a := mount(o, slot)
+			lobs.append({"a": a, "to": to, "p": a, "z": 0.0, "t": 0.0, "flight": fl, "owner": o, "target": target,
+				"chase": Data.ROBOT_PARTS[id].get("chase", 0.0) * S, "hit": pv(o, slot, "hit"), "blast": pv(o, slot, "blast") * S,
+				"push": pv(o, slot, "push") * S, "big": slot == "back"})
+			if slot == "back" and _once(o, "back", 8.0):
+				say("%s LAUNCHES ITS BIG MISSILE!" % o.e.name)
+
+
+func _beam(o: Dictionary, slot: String) -> void:
+	var f := Vector2.from_angle(o.face)
+	var a := mount(o, slot, 0.5)
+	var b := a + f * R * 2.0
+	beams.append([a, b, 0.25])
+	o.v -= f * pv(o, slot, "recoil") * S
+	o.spin -= pv(o, slot, "spin")
+	for x in alive():
+		if x == o:
+			continue
+		var q := Geometry2D.get_closest_point_to_segment(x.p, a, b)
+		if q.distance_to(x.p) < x.r + pv(o, slot, "width") * S * 0.5:
+			x.v += f * pv(o, slot, "push") * S
+			if _once(x, "lasered", 5.0):
+				say("%s IS LASERED!" % x.e.name)
+			_hurt(x, pv(o, slot, "hit"), f)
+
+
+## Bullets, rockets, missiles on their way; lasers and blasts fading.
+func _shots(dt: float) -> void:
+	for sh in shots:
+		sh.p += sh.v * dt
+		sh.life -= dt
+		for x in alive():
+			if x != sh.owner and x.p.distance_to(sh.p) < x.r + 1.5:
+				if sh.blast > 0.0:
+					_explode(sh.p, sh.owner, sh.hit, sh.blast, sh.push)
+				else:
+					x.v += sh.v.normalized() * sh.push
+					_hurt(x, sh.hit, sh.v.normalized())
+				sh.life = -1.0
+				break
+		if sh.life <= 0.0 and sh.life > -1.0 and sh.blast > 0.0:
+			_explode(sh.p, sh.owner, sh.hit, sh.blast, sh.push)
+		if sh.p.length() > R + MOAT:
+			sh.life = -1.0
+	shots = shots.filter(func(sh): return sh.life > 0.0)
+	for m in lobs:
+		m.t += dt
+		if m.chase > 0.0 and m.target.state == "in":  # (the shoulder ones home, a little)
+			m.to = m.to.move_toward(m.target.p, m.chase * dt)
+		var k: float = minf(1.0, m.t / m.flight)
+		m.p = m.a.lerp(m.to, k)
+		m.z = sin(PI * k) * (34.0 if m.big else 24.0)
+		if k >= 1.0:
+			_explode(m.to, m.owner, m.hit, m.blast, m.push)
+	lobs = lobs.filter(func(m): return m.t < m.flight)
+	for bm in beams:
+		bm[2] -= dt
+	beams = beams.filter(func(bm): return bm[2] > 0.0)
+	for bl in blasts:
+		bl[2] -= dt
+	blasts = blasts.filter(func(bl): return bl[2] > 0.0)
+
+
+func _explode(at: Vector2, owner: Dictionary, hit: float, blast: float, push: float) -> void:
+	blasts.append([at, blast, 0.4])
+	for k in 8:
+		sparks.append([at, Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(30, 100), rng.randf_range(0.2, 0.45)])
+	for x in alive():
+		if x == owner:
+			continue
+		var d: Vector2 = x.p - at
+		if d.length() < blast + x.r:
+			var near := 1.0 - 0.5 * clampf(d.length() / (blast + x.r), 0.0, 1.0)
+			var dir := d.normalized() if d.length() > 0.01 else Vector2.RIGHT.rotated(rng.randf() * TAU)
+			x.v += dir * push * near
+			if hit >= 12.0 and _once(x, "blasted", 4.0):
+				say(_pick(["BOOM! %s IS HIT!", "%s CATCHES A MISSILE!", "KABOOM! RIGHT ON %s!"]) % x.e.name)
+			_hurt(x, hit * near, dir)
+
+
+## A hit from a weapon: it takes it off what it can take (and shatters at none).
+func _hurt(x: Dictionary, hit: float, dir: Vector2) -> void:
+	if x.state != "in":
+		return
+	x.hp -= hit
+	if x.hp <= 0.0:
+		_shatter(x, dir)
 
 
 func _nearest(o: Dictionary):

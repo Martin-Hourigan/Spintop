@@ -36,31 +36,27 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 	for k in 4:
 		u.append(rng.randf_range(0.05, 1.0))
 	var budget := rng.randf_range(Data.PIT.budget[0], Data.PIT.budget[1])
+	var powered := league == "powered"
+	if powered:  # (all the same size: the budget's shared by the blades alone)
+		u[0] = 0.0
+		budget *= 0.75
 	var total: float = u[0] + u[1] + u[2] + u[3]
 	for k in 4:
 		u[k] = clampf(u[k] / total * budget, 0.0, 1.0)
 	var shape := {
-		"size": lerpf(0.8, 1.3, u[0]),
+		"size": Data.POWERED_SIZE if powered else lerpf(0.8, 1.3, u[0]),
 		"blades": float(roundi(lerpf(2.0, 8.0, u[1]))),
 		"length": u[2],
 		"thick": u[3],
 		"style": rng.randf_range(0.0, 2.0),
 		"rim": 0.5,
 	}
-	var gear := {}
-	var roll := rng.randf() if league == "powered" else 1.0  # (plain tops: nothing on them)
-	if roll < 0.55:
-		gear[Data.WEAPONS[rng.randi() % Data.WEAPONS.size()]] = rng.randi_range(1, 3)
-	elif roll < 0.65:
-		var combos: Array = Data.COMBOS.keys()
-		gear[combos[rng.randi() % combos.size()]] = 1
-	if league == "powered" and rng.randf() < 0.2:
-		gear[["guard", "blades", "magnet", "mines"][rng.randi() % 4]] = 1
+	var robot := make_robot(rng) if powered else {}
 	var owner := make_owner(rng)
 	var tips: Array = Data.TIPS.keys()
 	var aims: Array = Data.AIMS.keys()
 	return {
-		"name": nm, "shape": shape, "gear": gear, "owner": owner,
+		"name": nm, "shape": shape, "gear": {}, "robot": robot, "owner": owner,
 		"material": Data.LEAGUES[league].material,
 		"tip": tips[rng.randi() % tips.size()],
 		"seed": rng.randi() % 100000, "wear": rng.randf_range(0.0, 0.85),
@@ -73,6 +69,15 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		"spark": rng.randfn(0.0, 0.25),
 		"elo": 1000.0, "wins": 0, "losses": 0,
 	}
+
+
+## A robot: every slot filled with something that fits it - slot -> [part, level].
+static func make_robot(rng: RandomNumberGenerator) -> Dictionary:
+	var out := {}
+	for slot in Data.ROBOT_SLOTS:
+		var can: Array = Data.ROBOT_FOR[Data.ROBOT_SLOTS[slot]]
+		out[slot] = [can[rng.randi() % can.size()], rng.randi_range(1, 3)]
+	return out
 
 
 ## Its owner: a name, how strong, how steady (and how they look: skin, hair,
@@ -125,6 +130,12 @@ static func look_of(e: Dictionary) -> Dictionary:
 		look.guard = minf(0.75, look.guard + m.guard)
 		if not pt.pattern in ["stripes", "band", "dots"]:
 			look.pattern = "solid"
+	var robot: Dictionary = e.get("robot", {})
+	if not robot.is_empty():  # the torso and its parts weigh something
+		look.robot = robot
+		look.mass += Data.ROBOT_WEIGHT
+		for slot in robot:
+			look.mass += Data.part_val(robot[slot][0], "weight", 1)
 	return look
 
 
@@ -135,6 +146,9 @@ static func power(e: Dictionary) -> float:
 	var weapon := 0.0
 	for id in e.gear:
 		weapon += 0.25 * e.gear[id] * (1.5 if Data.COMBOS.has(id) else 1.0)
+	var robot: Dictionary = e.get("robot", {})
+	for slot in robot:
+		weapon += 0.1 * robot[slot][1]
 	return 1.2 * log(ss.mass) + ss.atk + 2.0 * ss.guard + weapon + e.spark + 0.3 * (e.launch[0] + e.launch[1]) - 0.15 * ss.drain
 
 

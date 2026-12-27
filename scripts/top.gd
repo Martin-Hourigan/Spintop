@@ -42,6 +42,7 @@ var hub_yaw := 0.0
 var face_yaw := 0.0  # where the hub's turning to
 var _angle := 0.0
 var _blur: MeshInstance3D  # a see-through ring over the spikes, stronger the faster it turns
+const ROBOT_SCALE := 1.35  # a robot, x its built size
 const TURN := 0.9  # how fast it's drawn turning for its spin (radians a second each)
 const TURN_MOST := 44.0
 var _wobble := 0.0
@@ -64,7 +65,13 @@ var _edge_r := PackedFloat32Array()
 var _edge_dr := PackedFloat32Array()
 var edge_max := 0.7  # its outline's furthest reach
 var base_mass := 1.0  # its weight without what it's carrying
-var ammo := {}  # weapon -> shots left (empty: no limit)
+var ammo := {}  # weapon (a robot: its slot) -> shots left (empty: no limit)
+var ammo_w := {}  # a robot's slot -> what each of its shots weighs
+var robot := {}  # POWERED: a robot on the hub - slot -> [part, level]
+var swing := {}  # a robot's slot -> 1 just used, down to 0 (its arm's swing / kick)
+var _arms := {}  # a robot's arm slot -> its shoulder joint
+var _arm_base := {}  # ...where that sits
+var _back_round: Node3D  # the missile on its back (gone once fired)
 var live := false  # TRUE SIM: a real 3D body the whole fight (its blades, hub, disc, tip), spun for real
 var _shadow: MeshInstance3D  # straight under it while it's up in the air
 var _casting := true  # the sun's shadow on (off while it's up: the one under it shows where it lands)
@@ -85,6 +92,37 @@ func lv(id: String) -> int:
 
 func spinning() -> bool:
 	return state == "spinning"
+
+
+## A robot's slots that do something: what's in them, and arms with nothing
+## in them (they punch).
+func robot_slots() -> Array:
+	if robot.is_empty():
+		return []
+	var out := []
+	for slot in Data.ROBOT_SLOTS:
+		if robot.has(slot) or Data.ROBOT_SLOTS[slot] == "arm":
+			out.append(slot)
+	return out
+
+
+## What's in a robot's slot (an empty arm: a punch).
+func part(slot: String) -> String:
+	if robot.has(slot):
+		return robot[slot][0]
+	return "punch" if Data.ROBOT_SLOTS.get(slot, "") == "arm" else ""
+
+
+func part_lv(slot: String) -> int:
+	return int(robot[slot][1]) if robot.has(slot) else 1
+
+
+func part_val(slot: String, key: String) -> float:
+	return Data.part_val(part(slot), key, part_lv(slot))
+
+
+func part_charge(slot: String) -> float:
+	return part_val(slot, "charge") * charge_scale
 
 
 ## Built from a look and gear.
@@ -111,6 +149,11 @@ func setup(look: Dictionary, p_gear: Dictionary, p_team: int, p_nick := "") -> v
 		if lv(id) > 0:
 			charge[id] = charge_time(id) * randf_range(0.4, 0.8)
 	charge["dash"] = 0.0
+	robot = look.get("robot", {}).duplicate(true)
+	swing = {}
+	ammo_w = {}
+	for slot in robot_slots():
+		charge[slot] = part_charge(slot) * randf_range(0.4, 0.8)
 	mine_wait = randf_range(1.0, 2.0)
 	warn = {}
 	aim_wait = randf_range(0.2, 0.8)
@@ -322,6 +365,13 @@ func _build(look: Dictionary) -> void:
 	hub_disc.bottom_radius = 0.24
 	hub_disc.height = 0.05
 	_add(hub_disc, Vector3(0, ring_y + 0.085, 0), Color(0.3, 0.31, 0.35), true)
+	_arms = {}
+	_arm_base = {}
+	_back_round = null
+	if not robot.is_empty():
+		_build_robot(look, ring_y + 0.11, color2)
+		_into = _body
+		return
 	var cap := SphereMesh.new()
 	cap.radius = 0.2
 	cap.height = 0.08
@@ -446,6 +496,265 @@ func _build(look: Dictionary) -> void:
 		var ltm: StandardMaterial3D = lt.material_override
 		ltm.emission_enabled = true
 		ltm.emission = Color(1.0, 0.1, 0.1)
+
+
+## A robot standing on the hub (facing +z, its target): a waist, a chest in
+## its paint (its icon on the front), a head (one of a few shapes), pods on
+## its shoulders, a pack and a missile on its back, two arms reaching forward
+## with what they hold. Markers where things come out (named for the slot).
+func _build_robot(look: Dictionary, base_y: float, color2: Color) -> void:
+	var dark := Color(0.2, 0.2, 0.24)
+	var joint := Color(0.42, 0.43, 0.48)
+	var eye := Color(0.45, 0.9, 1.0)
+	var rr := Node3D.new()  # (the whole robot, a little bigger than built)
+	rr.name = "robot"
+	rr.position = Vector3(0, base_y, 0)
+	rr.scale = Vector3.ONE * ROBOT_SCALE
+	_hub.add_child(rr)
+	_into = rr
+	base_y = 0.0
+	var waist := CylinderMesh.new()
+	waist.top_radius = 0.07
+	waist.bottom_radius = 0.1
+	waist.height = 0.07
+	_add(waist, Vector3(0, base_y + 0.035, 0), joint, true)
+	var chest_y := base_y + 0.17
+	var chest := BoxMesh.new()
+	chest.size = Vector3(0.3, 0.2, 0.18)
+	_add(chest, Vector3(0, chest_y, 0), color)
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.2, 0.13, 0.02)
+	_add(plate, Vector3(0, chest_y + 0.01, 0.095), color2)
+	var icon: String = look.get("icon", "")
+	if Data.ICONS.has(icon):
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.12, 0.12)
+		var qi := MeshInstance3D.new()
+		qi.mesh = quad
+		qi.material_override = icon_material(icon, Color(0.12, 0.1, 0.1))
+		qi.position = Vector3(0, chest_y + 0.01, 0.107)
+		rr.add_child(qi)
+	# the head: a box, a dome or a wedge (from its seed); a glowing visor
+	var head_y := chest_y + 0.17
+	var neck := CylinderMesh.new()
+	neck.top_radius = 0.03
+	neck.bottom_radius = 0.035
+	neck.height = 0.05
+	_add(neck, Vector3(0, chest_y + 0.12, 0), joint, true)
+	match int(look.get("seed", 0)) % 3:
+		0:
+			var hb := BoxMesh.new()
+			hb.size = Vector3(0.13, 0.11, 0.12)
+			_add(hb, Vector3(0, head_y, 0), color)
+			var ant := CylinderMesh.new()
+			ant.top_radius = 0.006
+			ant.bottom_radius = 0.008
+			ant.height = 0.08
+			_add(ant, Vector3(0.04, head_y + 0.09, 0), joint, true)
+			var bulb := SphereMesh.new()
+			bulb.radius = 0.016
+			bulb.height = 0.032
+			_glow_part(_add(bulb, Vector3(0.04, head_y + 0.135, 0), eye), eye)
+		1:
+			var dome := SphereMesh.new()
+			dome.radius = 0.075
+			dome.height = 0.13
+			_add(dome, Vector3(0, head_y, 0), color)
+		_:
+			var wedge := PrismMesh.new()
+			wedge.size = Vector3(0.15, 0.12, 0.12)
+			_add(wedge, Vector3(0, head_y + 0.005, 0), color)
+	var visor := BoxMesh.new()
+	visor.size = Vector3(0.1, 0.025, 0.02)
+	_glow_part(_add(visor, Vector3(0, head_y + 0.01, 0.062), eye), eye)
+	# shoulders: a missile pod on each (if it has one)
+	for slot in ["sh_l", "sh_r"]:
+		var sx := -0.13 if slot == "sh_l" else 0.13
+		if part(slot) == "":
+			continue
+		var pod := BoxMesh.new()
+		pod.size = Vector3(0.1, 0.08, 0.13)
+		_add(pod, Vector3(sx, chest_y + 0.15, -0.01), dark, true)
+		for k in 4:
+			var mouth := CylinderMesh.new()
+			mouth.top_radius = 0.014
+			mouth.bottom_radius = 0.014
+			mouth.height = 0.01
+			var mn := _add(mouth, Vector3(sx - 0.022 + 0.044 * (k % 2), chest_y + 0.13 + 0.035 * (k / 2), 0.056), Color(0.95, 0.55, 0.25))
+			mn.rotation.x = PI * 0.5
+		_mark_in(slot, Vector3(sx, chest_y + 0.17, 0.07))
+	# the back: a pack, a big missile standing on it
+	var pack := BoxMesh.new()
+	pack.size = Vector3(0.2, 0.16, 0.07)
+	_add(pack, Vector3(0, chest_y, -0.125), dark, true)
+	if part("back") != "":
+		_back_round = Node3D.new()
+		_back_round.position = Vector3(0, chest_y + 0.12, -0.175)
+		rr.add_child(_back_round)
+		var was := _into
+		_into = _back_round
+		var body := CapsuleMesh.new()
+		body.radius = 0.04
+		body.height = 0.26
+		_add(body, Vector3(0, 0.05, 0), Color(0.86, 0.86, 0.9), true)
+		var nose := CylinderMesh.new()
+		nose.top_radius = 0.0
+		nose.bottom_radius = 0.038
+		nose.height = 0.07
+		_add(nose, Vector3(0, 0.21, 0), Color(0.86, 0.3, 0.26))
+		for k in 4:
+			var fin := PrismMesh.new()
+			fin.size = Vector3(0.06, 0.06, 0.01)
+			var fa := TAU * k / 4.0
+			var fn := _add(fin, Vector3(cos(fa) * 0.045, -0.06, sin(fa) * 0.045), Color(0.86, 0.3, 0.26))
+			fn.rotation.y = -fa
+		_into = was
+		_mark_in("back", Vector3(0, chest_y + 0.36, -0.175))
+	# the arms: a shoulder joint, the upper arm down, the forearm forward, the hand
+	for slot in ["arm_l", "arm_r"]:
+		var sx := -0.19 if slot == "arm_l" else 0.19
+		var pivot := Node3D.new()
+		pivot.name = "joint_" + slot
+		pivot.position = Vector3(sx, chest_y + 0.06, 0.0)
+		rr.add_child(pivot)
+		_arms[slot] = pivot
+		_arm_base[slot] = pivot.position
+		var was := _into
+		_into = pivot
+		var ball := SphereMesh.new()
+		ball.radius = 0.05
+		ball.height = 0.1
+		_add(ball, Vector3.ZERO, joint, true)
+		var upper := BoxMesh.new()
+		upper.size = Vector3(0.06, 0.12, 0.06)
+		_add(upper, Vector3(0, -0.06, 0), color)
+		var fore := BoxMesh.new()
+		fore.size = Vector3(0.065, 0.065, 0.14)
+		_add(fore, Vector3(0, -0.12, 0.06), color2)
+		_held(part(slot), Vector3(0, -0.12, 0.15), dark, slot)
+		_into = was
+
+
+## What an arm holds, at its hand (pointing forward, +z); a marker at the end.
+func _held(id: String, at: Vector3, dark: Color, slot: String) -> void:
+	match id:
+		"rapid":
+			var hn := CylinderMesh.new()
+			hn.top_radius = 0.035
+			hn.bottom_radius = 0.035
+			hn.height = 0.07
+			var _n := _add(hn, at, Color(0.5, 0.5, 0.55), true)
+			_n.rotation.x = PI * 0.5
+			for k in 3:
+				var ba := TAU * k / 3.0
+				var barrel := CylinderMesh.new()
+				barrel.top_radius = 0.012
+				barrel.bottom_radius = 0.012
+				barrel.height = 0.16
+				var _b := _add(barrel, at + Vector3(cos(ba) * 0.02, sin(ba) * 0.02, 0.1), dark, true)
+				_b.rotation.x = PI * 0.5
+			_mark_in(slot, at + Vector3(0, 0, 0.19))
+		"laser":
+			var house := CylinderMesh.new()
+			house.top_radius = 0.035
+			house.bottom_radius = 0.045
+			house.height = 0.12
+			var _n := _add(house, at + Vector3(0, 0, 0.04), dark, true)
+			_n.rotation.x = PI * 0.5
+			_lens(at + Vector3(0, 0, 0.105), 0.03)
+			_mark_in(slot, at + Vector3(0, 0, 0.13))
+		"rockets":
+			var pod := BoxMesh.new()
+			pod.size = Vector3(0.08, 0.08, 0.15)
+			_add(pod, at + Vector3(0, 0, 0.04), dark, true)
+			for k in 4:
+				var mouth := CylinderMesh.new()
+				mouth.top_radius = 0.013
+				mouth.bottom_radius = 0.013
+				mouth.height = 0.01
+				var _m := _add(mouth, at + Vector3(-0.02 + 0.04 * (k % 2), -0.02 + 0.04 * (k / 2), 0.116), Color(0.95, 0.55, 0.25))
+				_m.rotation.x = PI * 0.5
+			_mark_in(slot, at + Vector3(0, 0, 0.13))
+		"axe":
+			var haft := CylinderMesh.new()
+			haft.top_radius = 0.012
+			haft.bottom_radius = 0.012
+			haft.height = 0.26
+			var _n := _add(haft, at + Vector3(0, 0, 0.08), Color(0.5, 0.36, 0.22))
+			_n.rotation.x = PI * 0.5
+			var blade := PrismMesh.new()  # a wedge: its edge out to the side it chops with (down, when swung)
+			blade.size = Vector3(0.1, 0.12, 0.018)
+			var bn := _add(blade, at + Vector3(0, -0.045, 0.18), Color(0.82, 0.84, 0.88), true)
+			bn.rotation = Vector3(PI * 0.5, PI * 0.5, 0)
+			_mark_in(slot, at + Vector3(0, 0, 0.22))
+		"spear":
+			var shaft := CylinderMesh.new()
+			shaft.top_radius = 0.01
+			shaft.bottom_radius = 0.01
+			shaft.height = 0.5
+			var _n := _add(shaft, at + Vector3(0, 0, 0.18), Color(0.5, 0.36, 0.22))
+			_n.rotation.x = PI * 0.5
+			var head := CylinderMesh.new()
+			head.top_radius = 0.0
+			head.bottom_radius = 0.03
+			head.height = 0.1
+			var _h := _add(head, at + Vector3(0, 0, 0.47), Color(0.82, 0.84, 0.88), true)
+			_h.rotation.x = PI * 0.5
+			_mark_in(slot, at + Vector3(0, 0, 0.52))
+		"fist":
+			var fist := BoxMesh.new()
+			fist.size = Vector3(0.11, 0.11, 0.11)
+			_add(fist, at + Vector3(0, 0, 0.03), Color(0.62, 0.64, 0.7), true)
+			for k in 4:  # knuckles
+				var kn := BoxMesh.new()
+				kn.size = Vector3(0.022, 0.025, 0.02)
+				_add(kn, at + Vector3(-0.039 + 0.026 * k, 0.02, 0.09), dark, true)
+			_mark_in(slot, at + Vector3(0, 0, 0.09))
+		_:  # an empty hand
+			var hand := BoxMesh.new()
+			hand.size = Vector3(0.06, 0.06, 0.06)
+			_add(hand, at, Color(0.42, 0.43, 0.48), true)
+			_mark_in(slot, at + Vector3(0, 0, 0.04))
+
+
+func _mark_in(name: String, at: Vector3) -> void:
+	var m := Node3D.new()
+	m.name = name
+	m.position = at
+	_into.add_child(m)
+
+
+func _glow_part(mi: MeshInstance3D, c: Color) -> void:
+	var m: StandardMaterial3D = mi.material_override
+	m.emission_enabled = true
+	m.emission = c
+
+
+## A robot's arms this frame: at rest pointing forward; a gun kicks up and
+## back when it fires; an axe is held up and chops down; a fist, a punch and
+## a spear jab out.
+func _pose_arms(dt: float) -> void:
+	for slot in swing.keys():
+		swing[slot] = maxf(0.0, swing[slot] - dt * 3.0)
+	for slot in _arms:
+		var pivot: Node3D = _arms[slot]
+		var k: float = swing.get(slot, 0.0)
+		var phase := sin(PI * (1.0 - k)) if k > 0.0 else 0.0  # out and back
+		var base: Vector3 = _arm_base[slot]
+		pivot.position = base
+		pivot.rotation = Vector3.ZERO
+		match part(slot):
+			"axe":
+				pivot.rotation.x = -0.9 + 1.7 * phase
+			"fist", "punch":
+				pivot.position.z = base.z + 0.12 * phase
+			"spear":
+				pivot.position.z = base.z + 0.22 * phase
+			_:
+				pivot.rotation.x = -0.35 * k
+				pivot.position.z = base.z - 0.04 * k
+	if _back_round != null:
+		_back_round.visible = int(ammo.get("back", 1)) > 0
 
 
 ## A launch tube standing up, open at the top (orange inside).
@@ -684,6 +993,8 @@ func ready(id: String) -> bool:
 
 ## How it looks this frame (stopped or out: physics moves it).
 func show_frame(dt: float) -> void:
+	if not _arms.is_empty() or _back_round != null:
+		_pose_arms(dt)
 	if live and _rb != null:  # TRUE SIM: the body's where physics put it; the hub kept turned to its target
 		position = _rb.global_position
 		var up := _rb.global_basis.y.normalized()
@@ -832,16 +1143,22 @@ static func _speckle_tex() -> ImageTexture:
 ## it's heavier going in, lighter as it fires.
 func load_ammo() -> void:
 	ammo = {}
+	ammo_w = {}
 	for id in gear:
 		if Data.AMMO.has(id):
 			ammo[id] = int(Data.AMMO[id][0])
+	for slot in robot_slots():  # (a robot: each slot its own)
+		var a: Variant = Data.ROBOT_PARTS[part(slot)].get("ammo")
+		if a != null:
+			ammo[slot] = int(a[0])
+			ammo_w[slot] = float(a[1])
 	reweigh()
 
 
 func reweigh() -> void:
 	mass = base_mass
 	for id in ammo:
-		mass += ammo[id] * Data.AMMO[id][1]
+		mass += ammo[id] * (ammo_w[id] if ammo_w.has(id) else (Data.AMMO[id][1] if Data.AMMO.has(id) else 0.0))
 
 
 ## Whether it's any shots left for this (no limit: yes).
@@ -860,14 +1177,19 @@ func use_ammo(id: String, n := 1) -> void:
 ## "tube_l", "tube_r", "tube_b"); none: the middle of the top.
 func muzzle(name: String) -> Vector3:
 	var base := Vector3(p.x, height_at(p), p.y)
-	var n := _hub.get_node_or_null(name) if _hub else null
-	if n:  # (where it is on the hub, the hub turned the way it's facing)
-		return base + Basis(Vector3.UP, face_yaw) * (n.position * Data.TOP_SCALE * size)
+	var n: Node = _hub.find_child(name, true, false) if _hub else null
+	if n:  # (where it is on the hub - an arm's marker, through its joint - the hub turned the way it's facing)
+		var at := Vector3.ZERO
+		var x: Node = n
+		while x != _hub:
+			at = (x as Node3D).transform * at
+			x = x.get_parent()
+		return base + Basis(Vector3.UP, face_yaw) * (at * Data.TOP_SCALE * size)
 	return base + Vector3(0, 0.6 * size, 0)
 
 
 func has_muzzle(name: String) -> bool:
-	return _hub != null and _hub.get_node_or_null(name) != null
+	return _hub != null and _hub.find_child(name, true, false) != null
 
 
 func _mark(name: String, at: Vector3) -> void:

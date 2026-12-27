@@ -447,6 +447,46 @@ const LEAGUES := {
 	"metal": {"name": "METAL LEAGUE", "line": "PLAIN METAL TOPS. DUELS.", "material": "metal", "deposit": 0},
 	"powered": {"name": "POWERED LEAGUE", "line": "WEAPONS AND GEAR. DUELS AND A FREE-FOR-ALL.", "material": "", "deposit": 300},
 }
+## POWERED tops are robots: a torso on the hub, with slots - two arms, two
+## shoulders, a back. Every slot's filled (levels 1-3). The spinner's all the
+## same size; the blades still differ.
+const POWERED_SIZE := 1.05
+const ROBOT_SLOTS := {"arm_l": "arm", "arm_r": "arm", "sh_l": "shoulder", "sh_r": "shoulder", "back": "back"}
+const ROBOT_FOR := {"arm": ["rapid", "laser", "rockets", "axe", "fist", "spear"], "shoulder": ["missiles"], "back": ["back_missile"]}
+const ROBOT_WEIGHT := 0.12  # the torso
+## What each part does (levels 1-3). kind: shot (bullets), beam, rocket
+## (flies straight, blows up), lob (arcs over, blows up), melee (swings at
+## what's in reach). ammo: [shots, weight each] (none: no limit). recoil:
+## pushed back; spin: spin it costs. weight: the part itself.
+const ROBOT_PARTS := {
+	"rapid": {"name": "RAPID", "kind": "shot", "charge": [1.6, 1.4, 1.2], "hit": [3.0, 3.5, 4.0], "shots": [1, 2, 2], "speed": 14.0, "push": 0.6,
+		"ammo": [40, 0.004], "recoil": 0.12, "spin": 0.25, "weight": 0.04},
+	"laser": {"name": "LASER", "kind": "beam", "charge": [10.0, 8.8, 7.6], "hit": [14.0, 18.0, 22.0], "width": 0.3, "warn": 0.6, "push": 1.2,
+		"recoil": 0.5, "spin": 3.0, "weight": 0.05},
+	"rockets": {"name": "ROCKETS", "kind": "rocket", "charge": [2.8, 2.4, 2.0], "hit": [5.0, 6.0, 7.0], "blast": [0.7, 0.8, 0.9], "speed": 9.0, "push": 1.6,
+		"ammo": [8, 0.02], "recoil": 0.3, "spin": 0.8, "weight": 0.04},
+	"axe": {"name": "AXE", "kind": "melee", "charge": [2.4, 2.1, 1.8], "hit": [9.0, 11.0, 13.0], "reach": 0.45, "push": 4.0,
+		"recoil": 0.2, "spin": 1.2, "weight": 0.06},
+	"fist": {"name": "FIST", "kind": "melee", "charge": [0.9, 0.8, 0.7], "hit": [3.0, 3.5, 4.0], "reach": 0.3, "push": 1.2,
+		"recoil": 0.1, "spin": 0.3, "weight": 0.03},
+	"spear": {"name": "SPEAR", "kind": "melee", "charge": [1.6, 1.4, 1.2], "hit": [5.0, 6.0, 7.0], "reach": 0.9, "push": 2.0,
+		"recoil": 0.15, "spin": 0.6, "weight": 0.04},
+	"punch": {"name": "PUNCH", "kind": "melee", "charge": [1.4], "hit": [1.5], "reach": 0.25, "push": 0.6,
+		"recoil": 0.05, "spin": 0.2, "weight": 0.0},  # (an empty arm)
+	"missiles": {"name": "MISSILES", "kind": "lob", "charge": [8.0, 7.0, 6.0], "hit": [12.0, 15.0, 18.0], "blast": [1.6, 1.8, 2.0], "chase": 1.5,
+		"flight": 1.1, "push": 3.6, "ammo": [2, 0.08], "recoil": 0.6, "spin": 2.0, "weight": 0.05},
+	"back_missile": {"name": "BACK MISSILE", "kind": "lob", "charge": [6.0, 5.5, 5.0], "hit": [22.0, 26.0, 30.0], "blast": [2.2, 2.4, 2.6], "lead": true,
+		"flight": 1.5, "push": 5.0, "ammo": [1, 0.15], "recoil": 0.9, "spin": 2.5, "weight": 0.03},
+}
+
+
+static func part_val(id: String, key: String, level: int) -> float:
+	var g: Variant = ROBOT_PARTS[id][key]
+	if typeof(g) == TYPE_ARRAY:
+		return g[clampi(level, 1, g.size()) - 1]
+	return g
+
+
 ## The most you can bet: more as you win bets (wins, the most).
 const TESTING_MONEY := 100000  # testing mode (settings): what you start THE PIT with
 const BET_CAPS := [[0, 20], [3, 50], [8, 100], [15, 250], [25, 1000], [40, 5000], [60, 25000], [90, 1000000000]]

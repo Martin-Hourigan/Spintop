@@ -87,8 +87,9 @@ def main():
         label = suite + (":" + ",".join(sorted(secs)) if secs else "")
         start = time.time()
         try:
-            out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=LIMIT.get(suite, 120)).stdout
-            ok = f"{suite.upper()} OK" in out or out.rstrip().endswith(" OK")
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=LIMIT.get(suite, 120))
+            out = proc.stdout + proc.stderr  # (script errors come out on stderr)
+            ok = (f"{suite.upper()} OK" in out or out.rstrip().endswith(" OK")) and "SCRIPT ERROR" not in out
         except subprocess.TimeoutExpired:
             out, ok = "TIMED OUT", False
         for line in out.splitlines():

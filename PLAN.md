@@ -457,3 +457,42 @@ Done (MY CALLS on the details):
 - **Name tags:** only on tops still in.
 - **Bug fix:** a top with exactly 1 spike now draws its spike (it was an invalid 2-point shape).
 - **Screenshot flags:** --watch-ffa [--shatter].
+
+### THE PIT: ROBOTS (step 1 of 3, built, not released)
+Martin (2026-12-22/23):
+- "I want to add in the 3d one some metabot style robot torsos so they can hold the weapons etc" (an original robot look, not a copy).
+- All the POWERED tops get them; WOOD and METAL stay simple. "it changes the battles to a mech battle but the movements are almost predetermined due to the arena pulling them into the centre".
+- "the arms should be able to hold swords and other melee equipment" - then: "An axe, a fist and a spear for the melee weapons."
+- Frames come later: "some frames having 4 arm slots and some having more shoulder spots or 2 heads etc"; slots AND "an allotment of equipment points or capacity"; heads have "different kinds of effects and some attacks sometimes"; "empty arms can still do a punch but it's weak"; ignore height; the 2-head frame has no shoulders; one frame with no arms and 3 back slots.
+- Back slots (later): "back mounted rockets, extra power banks, movement boosters, extra ammo banks".
+- "the only thing that should home is rockets/missiles"; any slot can hold "a specialised tool or passive" instead of a weapon - e.g. an ammo pack that "turns normal ballistics into rocket powered homing shots", or "one that pierces defences".
+- No combos with the new system.
+- Order: "focus on adding the base weapons, then frames, then specialised equipment". "a standardised size spinner but the blades can be different still".
+- "For enemies we just fill each slot."
+- Missiles: arm "small rockets that are unguided"; shoulder "bigger but you have less ammo and they home slightly and a bit bigger aoe"; back "just 1 missile per slot and it's bigger explosion and damage and no homing, but it tried to anticipate the shot".
+Done - step 1, base weapons (MY CALLS on the details and every number):
+- **One robot for now:** a head (looks only), two arms, two shoulders, a back. On the hub: it tilts with the top and turns to its target. Chest in the top's colour, its icon on the chest plate, the second colour on the forearms; head a box (antenna), dome or wedge, from its seed. Built x1.35.
+- **Every slot filled** (levels 1-3): arms RAPID / LASER / ROCKETS / AXE / FIST / SPEAR; shoulders MISSILES; back BACK MISSILE. An empty arm punches (weak) - no roster robot has one yet.
+- **Spinner:** all POWERED tops size 1.05; the build budget (x0.75) goes to blades, length, thickness.
+- **Gone from POWERED:** HOMING, combos, guard / blades / magnet / mines, dashes.
+- **Numbers (data.gd ROBOT_PARTS):** RAPID 40 shots; ROCKETS 8 (fly straight to where the target's going, blow up there or on contact, blast 0.7-0.9); MISSILES 2 a shoulder (turn after their target at 1.5 m/s, blast 1.6-2.0); BACK MISSILE 1 (blast 2.2-2.6, 22-30, aims where the target will be when it lands); AXE slow, big knock (reach 0.45 m past the blades); FIST quick (0.3); SPEAR (0.9); PUNCH 1.5 (0.25). Torso 0.12 + each part's weight; ammo weighs as before.
+- **Melee arms swing by themselves** whenever something's in reach - FIRE (backing a robot) holds only the guns and missiles.
+- **Animation:** guns kick up and back; the axe is held up and chops down; fists, punches and spears jab out. The back missile disappears once fired.
+- **TRUE SIM:** the same (it runs the same weapons).
+- **Saves:** a POWERED roster from before the robots is replaced (records start over); WOOD and METAL kept.
+- Screenshot runs (--shot) don't load or save THE PIT. Dev flags: --powered --look N --watch.
+- Fight lengths (12 runs): POWERED duels now 4.3-5.4 s (v0.28: 5.5-12.2 s).
+
+### SPIN CITY: ROBOTS (built, not released)
+Martin (2026-12-24): "Can you adapt this stuff to the top down flat version too?" then "Just go with assumptions".
+All MY CALLS (scripts/spin_sim.gd, spin_roster.gd, spincity.gd; tests/spincity.gd "robots"):
+- All 16 regulars are robots, every slot filled at random (THE PIT's slots, parts and numbers; sizes scaled from metres to the pit's px).
+- Your WORKBENCH top and the shop top are robots too, slots filled at random (picking comes with frames / specialised equipment).
+- Every top the same size (11.5 px, the middle of the old range); spikes still differ. The body part's size no longer counts, its weight does.
+- Seen from above: pack + standing big missile behind, chest (top's colour), shoulder pods (orange dots = missiles left), arms holding the weapon, the cap is the head and keeps the eyes.
+- Personalities still move them; the robot turns to the nearest and fires at it; melee swings at anything in reach.
+- Weapon hits take HP (shatter at 0); blasts and hits shove. Shattered: its weapons fly off as pieces.
+- Overnight fights: +0.1 power per part level.
+- Commentary: axe chops, big missile launches, missile hits, lasered.
+- Saves from before the robots start a new game. Screenshot runs (--shot) never load or save.
+- Seen: fights now end in about 2-13 s, before tops run out of spin, so toppling over rarely happens.

@@ -26,6 +26,9 @@ const GOAL := 1000
 const START := 100
 const POCKET := 10  # pocket money every morning
 const MARGIN := 0.12  # the bookie's cut
+const SIZE := 11.5  # every top the same size (the spikes still differ)
+const Data = preload("res://scripts/data.gd")
+const PitRoster = preload("res://scripts/roster.gd")
 
 
 static func make(rng: RandomNumberGenerator) -> Array:
@@ -51,7 +54,7 @@ static func make_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
 		"color": Color.from_hsv(hue, rng.randf_range(0.45, 0.8), rng.randf_range(0.7, 0.95)).to_html(),
 		"color2": Color.from_hsv(fposmod(hue + rng.randf_range(0.3, 0.7), 1.0), rng.randf_range(0.3, 0.8), rng.randf_range(0.35, 0.95)).to_html(),
 		"pattern": PATTERNS[rng.randi() % PATTERNS.size()],
-		"r": rng.randf_range(8.5, 14.5),
+		"r": SIZE,
 		"spikes": rng.randi_range(0, 7),
 		"spike_len": rng.randf_range(2.0, 6.0),
 		"weight": rng.randf_range(0.7, 1.4),
@@ -63,6 +66,7 @@ static func make_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
 		"dir": 1 if rng.randf() < 0.5 else -1,
 		"mood": 0.0,
 		"wins": 0, "losses": 0, "form": [],
+		"robot": PitRoster.make_robot(rng),  # its robot: every slot filled
 	}
 
 
@@ -70,7 +74,15 @@ static func make_top(nm: String, rng: RandomNumberGenerator) -> Dictionary:
 ## stamina, its hits, its personality, today's mood.
 static func power(e: Dictionary) -> float:
 	var t := {"brute": 0.15, "coward": -0.1, "lazy": -0.05, "showoff": 0.05, "wobbler": -0.05, "steady": 0.1}
-	return e.r / 12.0 * e.weight * 0.9 + e.stamina * 0.8 + e.atk * 0.7 + float(e.spikes) * 0.03 + t[e.trait] + e.mood
+	return e.r / 12.0 * e.weight * 0.9 + e.stamina * 0.8 + e.atk * 0.7 + float(e.spikes) * 0.03 + t[e.trait] + e.mood + robot_power(e)
+
+
+## What its robot adds: a little for each part, more for better ones.
+static func robot_power(e: Dictionary) -> float:
+	var x := 0.0
+	for slot in e.get("robot", {}):
+		x += 0.1 * int(e.robot[slot][1])
+	return x
 
 
 ## Its form, as the bookie sees it: wins over games (a little hopeful for new

@@ -5,11 +5,12 @@ extends SceneTree
 ## (no names: all of it). tools/test.py picks them from what's changed.
 
 var fails := 0
+var checks := 0  # (a section that never gets to a check has broken)
 var only: Array = []  # the sections asked for (none: all)
 
 
 func start(limit: float) -> void:
-	create_timer(limit).timeout.connect(func():
+	create_timer(limit, true, false, true).timeout.connect(func():  # (real seconds, however fast the game runs)
 		print("TIMED OUT")
 		quit(1))
 	for a in OS.get_cmdline_user_args():
@@ -21,6 +22,7 @@ func wants(section: String) -> bool:
 
 
 func check(ok: bool, what: String, info := "") -> void:
+	checks += 1
 	print(("PASS  " if ok else "FAIL  ") + what + ("  " + info if info != "" else ""))
 	if not ok:
 		fails += 1
@@ -39,6 +41,9 @@ func run_sections(suite: String, names: Array) -> void:
 	for s in names:
 		if wants(s):
 			print("-- " + s)
+			var before := checks
 			await call("_" + s)
+			if checks == before:
+				check(false, s + ": never got to a check (a script error?)")
 	print(suite.to_upper() + " " + ("OK" if fails == 0 else "FAILED (%d failed)" % fails))
 	quit(0 if fails == 0 else 1)

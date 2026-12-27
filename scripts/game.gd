@@ -666,6 +666,9 @@ func _gear(dt: float, auto_all := false) -> void:
 ## A top firing by itself: at the nearest of the other side, a moment after
 ## its gear's ready; a laser warns first (a line), then fires along it.
 func _think(t, enemies: Array, dt: float) -> void:
+	if not t.robot.is_empty():
+		_robot_think(t, enemies, dt)
+		return
 	var target = _target_of(t, enemies)
 	if t.warn.is_empty() and target != null:
 		t.face(target.p - t.p)  # its hub keeps on its target
@@ -702,6 +705,160 @@ func _think(t, enemies: Array, dt: float) -> void:
 				_:
 					use(t, id, target.p, target)
 			return
+
+
+## A robot: its melee arms swing at whatever's in reach (its target first)
+## as soon as they're ready; the rest fire at its target a moment after
+## they're ready (a laser warns first) - one at a time.
+func _robot_think(t, enemies: Array, dt: float) -> void:
+	var target = _target_of(t, enemies)
+	if target == null:
+		return
+	for slot in t.robot_slots():
+		if Data.ROBOT_PARTS[t.part(slot)].kind == "melee" and t.ready(slot):
+			var o = target if in_reach(t, target, slot) else null
+			if o == null:
+				for e in enemies:
+					if in_reach(t, e, slot):
+						o = e
+						break
+			if o != null:
+				_swing(t, slot, o)
+	if not t.warn.is_empty():
+		t.warn.time -= dt
+		_show_warn(t)
+		if t.warn.time <= 0.0:
+			var dir: Vector2 = t.warn.dir
+			var slot: String = t.warn.slot
+			_unwarn(t)
+			t.swing[slot] = 1.0
+			_laser(t, dir, "laser", t.part_val(slot, "hit"), slot)
+			_kick(t, slot, dir)
+		return
+	t.face(target.p - t.p)
+	t.aim_wait -= dt
+	if t.aim_wait > 0.0 or not can_fire(t):
+		return
+	for slot in t.robot_slots():
+		var g: Dictionary = Data.ROBOT_PARTS[t.part(slot)]
+		if g.kind == "melee" or not t.ready(slot) or not t.has_ammo(slot):
+			continue
+		t.aim_wait = randf_range(0.3, 1.0)
+		if g.kind == "beam":  # a warning line first
+			t.warn = {"dir": (target.p - t.p).normalized(), "time": g.warn, "slot": slot}
+			t.face(t.warn.dir)
+			t.charge[slot] = t.part_charge(slot)
+		else:
+			robot_fire(t, slot, target)
+		return
+
+
+## Whether a robot's melee arm reaches a top (past the edges of both).
+func in_reach(t, o, slot: String) -> bool:
+	return o.spinning() and t.p.distance_to(o.p) - t.radius() - o.radius() < t.part_val(slot, "reach")
+
+
+## A melee arm swings: it hits, knocks the top away.
+func _swing(t, slot: String, o) -> void:
+	t.charge[slot] = t.part_charge(slot)
+	t.swing[slot] = 1.0
+	var d: Vector2 = o.p - t.p
+	var dir := d.normalized() if d.length() > 0.01 else Vector2.RIGHT
+	t.face(dir)
+	_hurt(o, t.part_val(slot, "hit"))
+	o.v += dir * t.part_val(slot, "push") / o.mass
+	arena.sparks(_at3(o.p) + Vector3(0, 0.5, 0), 1.5)
+	_kick(t, slot, dir)
+
+
+## A robot's shot, rockets or missile out of a slot, at a top.
+func robot_fire(t, slot: String, target) -> void:
+	if not t.ready(slot) or not t.has_ammo(slot):
+		return
+	var id: String = t.part(slot)
+	var g: Dictionary = Data.ROBOT_PARTS[id]
+	t.charge[slot] = t.part_charge(slot)
+	t.swing[slot] = 1.0
+	var mouth: Vector3 = t.muzzle(slot)
+	var from := Vector2(mouth.x, mouth.z)
+	var at: Vector2 = target.p
+	match g.kind:
+		"shot":
+			at = target.p + target.v * 0.15
+			var shots := mini(int(t.part_val(slot, "shots")), int(t.ammo.get(slot, 99)))
+			var dir0: Vector2 = (at - from).normalized()
+			for k in shots:
+				var bd := dir0.rotated(randf_range(-0.05, 0.05))
+				_bullet(t, from - bd * k * 0.6, bd, t.part_val(slot, "hit"), "rapid")
+			t.use_ammo(slot, shots - 1)
+		"rocket":  # straight at where it's going, no steering
+			at = target.p + target.v * 0.3
+			_rocket_shot(t, from, at, slot)
+		"lob":  # (the back missile: where it'll be by the time it lands)
+			if g.get("lead", false):
+				at = target.p + target.v * g.flight
+			_lob_part(t, at, slot, target, from)
+	t.use_ammo(slot)
+	var d: Vector2 = at - t.p
+	var dir := d.normalized() if d.length() > 0.01 else Vector2.RIGHT
+	t.face(dir)
+	_kick(t, slot, dir)
+	if shot_costs and slot.begins_with("sh_"):  # (a shoulder's missile shoves it sideways)
+		t.v += Vector2(-dir.y, dir.x) * (-1.0 if slot == "sh_l" else 1.0) * 0.35 / t.mass
+
+
+## Using a slot pushes a robot back and costs it spin (THE PIT).
+func _kick(t, slot: String, dir: Vector2) -> void:
+	if shot_costs:
+		t.v -= dir * t.part_val(slot, "recoil") / t.mass
+		t.spin = maxf(1.0, t.spin - t.part_val(slot, "spin"))
+
+
+## ROCKETS: a little rocket flying straight to a spot, blowing up there or on
+## the first top of another side it meets.
+func _rocket_shot(t, from: Vector2, at: Vector2, slot: String) -> void:
+	var d := at - from
+	var dir := d.normalized() if d.length() > 0.01 else Vector2.RIGHT
+	var speed: float = t.part_val(slot, "speed")
+	var mi := _missile(Color(1.0, 0.6, 0.25))
+	mi.basis = Basis(Quaternion(Vector3.UP, Vector3(dir.x, 0, dir.y))).scaled(Vector3.ONE * 0.45)
+	arena.add_child(mi)
+	mi.position = _at3(from) + Vector3(0, 0.6, 0)
+	bullets.append({"p": from, "v": dir * speed, "team": t.team, "hit": t.part_val(slot, "hit"), "push": t.part_val(slot, "push"), "node": mi,
+		"life": clampf(d.length() / speed, 0.15, 2.0), "turn": 0.0, "target": null, "blast": t.part_val(slot, "blast")})
+
+
+## A robot's missile lobbed out of a slot (shoulder: turns a little after its
+## target; back: bigger).
+func _lob_part(t, at: Vector2, slot: String, target, from: Vector2) -> void:
+	at = _keep_in(at, 0.2)
+	var g: Dictionary = Data.ROBOT_PARTS[t.part(slot)]
+	var blast: float = t.part_val(slot, "blast")
+	var mi := _missile(Color(1.0, 0.55, 0.2) if t.team == 0 else Color(1.0, 0.3, 0.3))
+	arena.add_child(mi)
+	var mark := _orb(at, blast, Color(1.0, 0.5, 0.2, 0.22) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.28))
+	bombs.append({"from": from, "to": at, "t": 0.0, "flight": g.flight, "team": t.team, "id": t.part(slot), "target": target,
+		"hit": t.part_val(slot, "hit"), "blast": blast, "node": mi, "mark": mark, "gone": false, "zap": 0.0, "zap_wait": 0.0,
+		"chase": float(g.get("chase", 0.0)), "push": float(g.push), "scale": 1.5 if slot == "back" else 1.0})
+	_bombs_step(0.0)
+
+
+## A blast: every top in it (its own side too, if blasts hit their own) loses
+## spin and is thrown out from the middle.
+func _explode(at: Vector2, team: int, hit: float, blast: float, push: float) -> void:
+	for o in tops():
+		if not o.spinning():
+			continue
+		var d: Vector2 = o.p - at
+		if (o.team != team or blast_hits_own) and in_blast(o, at, blast):
+			_hurt(o, hit)
+			var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
+			o.v += away * push / o.mass
+	arena.sparks(_at3(at), 6.0)
+	var ball := _orb(at, blast, Color(1.0, 0.75, 0.3, 0.6))
+	ball.scale = Vector3.ONE * 0.3
+	flashes.append({"node": ball, "life": 0.3, "full": 0.3, "grow": true, "size": blast, "orb": true})
+	_shake = 0.2
 
 
 ## What a top fires at (and its hub tracks): the nearest.
@@ -1069,26 +1226,30 @@ func _bullets_step(dt: float) -> void:
 		b.node.position = _at3(b.p) + Vector3(0, 0.6, 0)
 		for o in tops():
 			if o.team != b.team and o.spinning() and o.p.distance_to(b.p) < o.radius():
-				_hurt(o, b.hit)
-				o.v += b.v.normalized() * b.push / o.mass
-				arena.sparks(_at3(b.p), 0.8)
+				if b.get("blast", 0.0) <= 0.0:
+					_hurt(o, b.hit)
+					o.v += b.v.normalized() * b.push / o.mass
+					arena.sparks(_at3(b.p), 0.8)
 				b.life = 0.0
 				break
 		if _outside(b.p):
 			b.life = 0.0
 		if b.life <= 0.0:
+			if b.get("blast", 0.0) > 0.0 and not _outside(b.p):  # a rocket: it blows up
+				_explode(b.p, b.team, b.hit, b.blast, b.push)
 			b.node.queue_free()
 	bullets = bullets.filter(func(b): return b.life > 0.0)
 
 
 ## A laser: a beam from the top to the rim; every top of the other side across
 ## it loses spin and is pushed along it.
-func _laser(t, dir: Vector2, id := "laser") -> Array:
+func _laser(t, dir: Vector2, id := "laser", hit := -1.0, mark := "lens") -> Array:
 	var g: Dictionary = Data.GEAR[id]
-	var lens: Vector3 = t.muzzle("lens")
-	var a: Vector2 = Vector2(lens.x, lens.z) if t.has_muzzle("lens") else t.p + dir * Data.TOP_R * t.size
+	var lens: Vector3 = t.muzzle(mark)
+	var a: Vector2 = Vector2(lens.x, lens.z) if t.has_muzzle(mark) else t.p + dir * Data.TOP_R * t.size
 	var b := _beam_end(t.p, dir)
-	var hit := Data.gear_val(id, "hit", t.lv(id))
+	if hit < 0.0:
+		hit = Data.gear_val(id, "hit", t.lv(id))
 	var hits := []
 	for o in tops():
 		if o.team != t.team and o.spinning() and _seg_dist(o.p, a, b) < o.radius() + g.width * 0.5:
@@ -1177,8 +1338,9 @@ func _bombs_step(dt: float) -> void:
 		b.t += dt / b.flight
 		var k: float = clampf(b.t, 0.0, 1.0)
 		var tg = b.get("target")
-		if b.get("id", "") == "hunters" and tg != null and is_instance_valid(tg) and tg.spinning():  # chasing it
-			b.to = _keep_in(b.to.move_toward(tg.p, Data.GEAR.hunters.chase * dt), 0.2)
+		var chase: float = b.get("chase", Data.GEAR.hunters.chase if b.get("id", "") == "hunters" else 0.0)
+		if chase > 0.0 and tg != null and is_instance_valid(tg) and tg.spinning():  # chasing it
+			b.to = _keep_in(b.to.move_toward(tg.p, chase * dt), 0.2)
 			b.mark.position = _at3(b.to)
 		var at: Vector2 = b.from.lerp(b.to, k)
 		if b.get("id", "") == "skylaser" and k < 0.95:  # lasers down at what it flies over
@@ -1195,23 +1357,12 @@ func _bombs_step(dt: float) -> void:
 		var across: Vector2 = (b.to - b.from) / b.flight
 		var heading := Vector3(across.x, 12.0 * (1.0 - 2.0 * k) / b.flight, across.y)  # nose along its arc
 		if heading.length() > 0.01:
-			b.node.basis = Basis(Quaternion(Vector3.UP, heading.normalized()))
+			b.node.basis = Basis(Quaternion(Vector3.UP, heading.normalized())).scaled(Vector3.ONE * b.get("scale", 1.0))
 		b.mark.visible = b.t < 0.75 or int(Time.get_ticks_msec() / 70) % 2 == 0
 		if b.t < 1.0:
 			continue
-		for o in tops():
-			if not o.spinning():
-				continue
-			var d: Vector2 = o.p - b.to
-			if (o.team != b.team or blast_hits_own) and in_blast(o, b.to, b.blast):
-				_hurt(o, b.hit)
-				var away: Vector2 = d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
-				o.v += away * Data.GEAR[b.get("id", "missiles")].get("push", 3.6) / o.mass
-		arena.sparks(_at3(b.to), 6.0)
-		var ball := _orb(b.to, b.blast, Color(1.0, 0.75, 0.3, 0.6))
-		ball.scale = Vector3.ONE * 0.3
-		flashes.append({"node": ball, "life": 0.3, "full": 0.3, "grow": true, "size": b.blast, "orb": true})
-		_shake = 0.2
+		var push: float = b.push if b.has("push") else Data.GEAR[b.get("id", "missiles")].get("push", 3.6)
+		_explode(b.to, b.team, b.hit, b.blast, push)
 		b.gone = true
 		b.node.queue_free()
 		b.mark.queue_free()

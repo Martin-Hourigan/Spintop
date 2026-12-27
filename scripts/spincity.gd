@@ -718,7 +718,9 @@ static func money(n: int) -> String:
 
 ## A top seen from above: its spikes and body (turned by `angle`), its
 ## pattern, a cap with its eyes (they don't spin: they look where it's going).
-func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2.RIGHT, lean := 0.0, state := "in", alpha := 1.0, dim := 0.0) -> void:
+## pose (in a fight): {face, swing, warn, ammo} - which way its robot faces,
+## its arms mid-swing, a laser warming up, what's left to fire.
+func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2.RIGHT, lean := 0.0, state := "in", alpha := 1.0, dim := 0.0, pose := {}) -> void:
 	var col := Color(e.color).lerp(Color(0.3, 0.3, 0.33), dim)
 	var col2 := Color(e.color2).lerp(Color(0.3, 0.3, 0.33), dim)
 	col.a = alpha
@@ -754,9 +756,100 @@ func draw_top(c: Vector2, e: Dictionary, k: float, angle: float, look := Vector2
 		"swirl":
 			draw_arc(Vector2.ZERO, r * 0.7, angle, angle + PI * 1.3, 12, col2, 2.0 * k)
 	draw_arc(Vector2.ZERO, r, 0.0, TAU, 24, col.darkened(0.45), 1.0)
+	if not e.get("robot", {}).is_empty():
+		draw_set_transform(c, float(pose.get("face", -PI / 2.0)) + PI / 2.0, squash)
+		_robot(e, r * Sim.ROBOT_K, k, col, col2, state, alpha, pose)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	draw_circle(Vector2.ZERO, r * 0.45, Color(0.97, 0.95, 0.9, alpha))  # the cap
 	_eyes(r, k, e.eyes, look, state, alpha)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Its robot, seen from above, facing up: the pack and big missile behind,
+## the chest, the shoulder pods, the arms and what they hold, the head (its
+## cap, with its eyes).
+func _robot(e: Dictionary, r: float, k: float, col: Color, col2: Color, state: String, alpha: float, pose: Dictionary) -> void:
+	var steel := Color(0.55, 0.57, 0.62, alpha)
+	var dark := Color(0.25, 0.25, 0.3, alpha)
+	var ink := Color(0.1, 0.08, 0.08, alpha)
+	var hot := Color(1.0, 0.55, 0.2, alpha)
+	var ammo: Dictionary = pose.get("ammo", {})
+	var swing: Dictionary = pose.get("swing", {})
+	var robot: Dictionary = e.robot
+	draw_rect(Rect2(Vector2(-0.3, 0.3) * r, Vector2(0.6, 0.45) * r), dark)  # the pack
+	if robot.has("back") and ammo.get("back", 1) > 0:  # the big missile, standing in it
+		draw_circle(Vector2(0, 0.6) * r, 0.2 * r, Color(0.85, 0.3, 0.25, alpha))
+		draw_circle(Vector2(0, 0.6) * r, 0.08 * r, Color(0.95, 0.9, 0.85, alpha))
+	for side in [-1, 1]:  # the shoulder pods
+		var slot := "sh_l" if side < 0 else "sh_r"
+		if not robot.has(slot):
+			continue
+		var pod := Rect2(Vector2(side * 0.55 - 0.17, -0.22) * r, Vector2(0.34, 0.44) * r)
+		draw_rect(pod, col2.darkened(0.3))
+		draw_rect(pod, ink, false, 1.0)
+		var left: int = ammo.get(slot, 2)
+		for m in 2:
+			draw_circle(Vector2(side * 0.55 + (m - 0.5) * 0.16, -0.12) * r, 0.06 * r, hot if m < left else ink)
+	var chest := Rect2(Vector2(-0.42, -0.3) * r, Vector2(0.84, 0.66) * r)
+	draw_rect(chest, col)
+	draw_rect(Rect2(Vector2(-0.24, 0.1) * r, Vector2(0.48, 0.18) * r), col2)
+	draw_rect(chest, col.darkened(0.45), false, 1.0)
+	for side in [-1, 1]:  # the arms
+		var slot := "arm_l" if side < 0 else "arm_r"
+		var id: String = robot[slot][0] if robot.has(slot) else "punch"
+		var ph: float = sin(PI * (1.0 - float(swing.get(slot, 0.0))))
+		var hand: Vector2 = Sim.MOUNT[slot] * r
+		var shoulder := Vector2(side * 0.5, -0.05) * r
+		match id:
+			"fist", "punch":
+				hand.y -= 0.35 * r * ph
+			"spear":
+				hand.y -= 0.5 * r * ph
+			"rapid", "laser", "rockets":
+				hand.y += 0.12 * r * float(swing.get(slot, 0.0))  # the kick
+		draw_line(shoulder, hand, steel, maxf(1.5, 0.2 * r))
+		_held(id, hand, side, r, ph, col2, alpha, pose.get("warn", {}).has(slot))
+	draw_circle(Vector2.ZERO, r * 0.4, Color(0.97, 0.95, 0.9, alpha))  # the head
+	draw_arc(Vector2.ZERO, r * 0.4, 0.0, TAU, 14, col.darkened(0.45), 1.0)
+	_eyes(r * 0.9, k, e.eyes, Vector2.UP, state, alpha)
+
+
+## What a hand holds, pointing forward (up).
+func _held(id: String, at: Vector2, side: int, r: float, ph: float, col2: Color, alpha: float, warming: bool) -> void:
+	var steel := Color(0.7, 0.72, 0.76, alpha)
+	var dark := Color(0.22, 0.22, 0.26, alpha)
+	var wood := Color(0.55, 0.38, 0.22, alpha)
+	match id:
+		"rapid":  # three barrels
+			for b in 3:
+				draw_line(at + Vector2((b - 1) * 0.1 * r, 0), at + Vector2((b - 1) * 0.1 * r, -0.55 * r), dark, 1.0)
+			draw_rect(Rect2(at - Vector2(0.18, 0.1) * r, Vector2(0.36, 0.22) * r), col2)
+		"laser":
+			draw_rect(Rect2(at - Vector2(0.11, 0.55) * r, Vector2(0.22, 0.65) * r), dark)
+			draw_circle(at - Vector2(0, 0.55) * r, 0.1 * r, Color(0.5, 0.95, 1.0, alpha) if not warming else Color(1.0, 0.95, 0.9, alpha))
+		"rockets":
+			var pod := Rect2(at - Vector2(0.18, 0.4) * r, Vector2(0.36, 0.5) * r)
+			draw_rect(pod, col2.darkened(0.2))
+			draw_rect(pod, dark, false, 1.0)
+			for m in 4:
+				draw_circle(at + Vector2(((m % 2) - 0.5) * 0.16, -0.3 + (m / 2) * 0.16) * r, 0.05 * r, dark)
+		"axe":  # raised out to the side, chopping in
+			var a: float = lerpf(-PI / 2.0 - side * 1.3, -PI / 2.0 + side * 0.2, ph)
+			var d := Vector2.from_angle(a)
+			var end: Vector2 = at + d * 0.75 * r
+			draw_line(at, end, wood, maxf(1.0, 0.09 * r))
+			var o := d.rotated(PI / 2.0 * side) * 0.3 * r
+			draw_colored_polygon(PackedVector2Array([end - d * 0.25 * r, end + d * 0.05 * r, end + d * 0.12 * r + o, end - d * 0.35 * r + o]), steel)
+		"spear":
+			var tip := at - Vector2(0, 1.15) * r
+			draw_line(at + Vector2(0, 0.25) * r, tip, wood, maxf(1.0, 0.08 * r))
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-0.1, 0.05) * r, tip - Vector2(0, 0.28) * r, tip + Vector2(0.1, 0.05) * r]), steel)
+		"fist":
+			draw_rect(Rect2(at - Vector2(0.17, 0.22) * r, Vector2(0.34, 0.34) * r), col2)
+			draw_rect(Rect2(at - Vector2(0.17, 0.26) * r, Vector2(0.34, 0.08) * r), steel)
+		_:  # an empty hand
+			draw_circle(at, 0.12 * r, steel)
 
 
 func _eyes(r: float, k: float, kind: String, look: Vector2, state: String, alpha: float) -> void:
@@ -1255,7 +1348,32 @@ func _draw_watch() -> void:
 		if o.state == "in":
 			var wob: float = o.lean * 4.0
 			var off := Vector2(sin(sim.t * 9.0 + o.angle), cos(sim.t * 7.0)) * wob
-			draw_top(c + o.p + off, o.e, 1.0, o.angle, o.look, o.lean)
+			draw_top(c + o.p + off, o.e, 1.0, o.angle, o.look, o.lean, "in", 1.0, 0.0, o)
+	for o in sim.tops:  # lasers warming up: a thin line where they'll fire
+		if o.state == "in":
+			for slot in o.warn:
+				var a: Vector2 = c + sim.mount(o, slot, 0.5)
+				draw_line(a, a + Vector2.from_angle(o.face) * Sim.R * 2.0, Color(1.0, 0.4, 0.4, 0.5), 1.0)
+	for bm in sim.beams:
+		draw_line(c + bm[0], c + bm[1], Color(0.6, 0.95, 1.0, clampf(bm[2] * 5.0, 0.0, 1.0)), 3.0)
+		draw_line(c + bm[0], c + bm[1], Color(1, 1, 1, clampf(bm[2] * 5.0, 0.0, 1.0)), 1.0)
+	for sh in sim.shots:
+		if sh.blast > 0.0:  # a rocket: a trail behind it
+			draw_line(c + sh.p, c + sh.p - sh.v.normalized() * 5.0, Color(1.0, 0.7, 0.3, 0.7), 1.5)
+			draw_circle(c + sh.p, 1.6, Color(0.85, 0.3, 0.25))
+		else:
+			draw_circle(c + sh.p, 1.1, Color(1.0, 0.92, 0.5))
+	for m in sim.lobs:  # missiles: up in the air (their shadow on the ground)
+		var size: float = 2.6 if m.big else 1.8
+		draw_circle(c + m.p, size, Color(0, 0, 0, 0.3))
+		var up: Vector2 = c + m.p - Vector2(0, m.z)
+		var d: Vector2 = (m.to - m.a).normalized()
+		draw_line(up - d * size * 2.0, up + d * size * 1.5, Color(0.85, 0.3, 0.25), size)
+		draw_circle(up - d * size * 2.2, size * 0.6, Color(1.0, 0.7, 0.3, 0.8))
+	for bl in sim.blasts:
+		var k3: float = 1.0 - bl[2] / 0.4
+		draw_circle(c + bl[0], bl[1] * (0.4 + 0.6 * k3), Color(1.0, 0.6, 0.25, 0.5 * (1.0 - k3)))
+		draw_arc(c + bl[0], bl[1] * (0.4 + 0.6 * k3), 0.0, TAU, 20, Color(1.0, 0.9, 0.6, 1.0 - k3), 1.0)
 	if not sim.pigeon.is_empty():
 		var pg: Vector2 = c + sim.pigeon.p
 		var step := sin(Time.get_ticks_msec() / 80.0) * 1.0
@@ -1318,6 +1436,9 @@ func _draw_piece(c: Vector2, pc: Dictionary, dim: float) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(-pc.size, -pc.size * 0.6), Vector2(pc.size * 1.4, 0), Vector2(-pc.size, pc.size * 0.6)]), col)
 		"spike":
 			draw_colored_polygon(PackedVector2Array([Vector2(0, -1.6), Vector2(pc.size, 0), Vector2(0, 1.6)]), col)
+		"part":  # one of its robot's parts
+			draw_rect(Rect2(-pc.size * 0.5, -1.5, pc.size, 3.0), col)
+			draw_rect(Rect2(-pc.size * 0.5, -1.5, pc.size, 3.0), Color(0.1, 0.1, 0.12), false, 1.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -1353,7 +1474,7 @@ func save_path() -> String:
 # ── Saving ───────────────────────────────────────────────────────────────────
 
 func _save() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or "--shot" in OS.get_cmdline_args():  # (screenshot runs: never touch the save)
 		return
 	var f := FileAccess.open(save_path(), FileAccess.WRITE)
 	if f:
@@ -1362,15 +1483,19 @@ func _save() -> void:
 
 
 func _load() -> bool:
-	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(save_path()):
+	if DisplayServer.get_name() == "headless" or "--shot" in OS.get_cmdline_args() or not FileAccess.file_exists(save_path()):
 		return false
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path()))
 	if typeof(d) != TYPE_DICTIONARY or not d.has("roster"):
+		return false
+	if d.roster.is_empty() or not d.roster[0].has("robot"):  # (from before the robots: a new game)
 		return false
 	roster = d.roster
 	for e in roster:
 		for key in ["spikes", "dir", "wins", "losses"]:
 			e[key] = int(e[key])
+		for slot in e.get("robot", {}):
+			e.robot[slot][1] = int(e.robot[slot][1])
 	coins = int(d.coins)
 	day = int(d.day)
 	card = d.card

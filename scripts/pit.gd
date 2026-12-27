@@ -78,6 +78,10 @@ func _dev_args() -> void:
 			"--rich":
 				coins = 5000
 				bet_wins = 30
+			"--look":  # a close look at one of them (its place in the fight)
+				choose(int(args[i + 1]) if i + 1 < args.size() else 0)
+			"--watch":
+				just_watch()
 
 
 func new_game() -> void:
@@ -206,8 +210,8 @@ func _clear_nodes() -> void:
 func _setup_event() -> void:
 	_clear_nodes()
 	var powered := league == "powered"
-	dash_all = powered
-	auto_dash = powered
+	dash_all = false  # (no dashes now; the robots' boosters come later)
+	auto_dash = false
 	var ev := fight_now()
 	var n: int = ev.tops.size()
 	var cols := mini(n, 3)
@@ -280,8 +284,12 @@ func just_watch() -> void:
 func can_fire_button() -> bool:
 	if bet.is_empty() or league != "powered":
 		return false
-	for id in nodes[bet.slot].gear:
+	var t = nodes[bet.slot]
+	for id in t.gear:
 		if id in Data.AIMED:
+			return true
+	for slot in t.robot_slots():  # (a robot: anything that fires - melee arms swing by themselves)
+		if Data.ROBOT_PARTS[t.part(slot)].kind != "melee":
 			return true
 	return false
 
@@ -501,7 +509,7 @@ func _camera(dt: float) -> void:
 # ── Saving ───────────────────────────────────────────────────────────────────
 
 func _save() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or "--shot" in OS.get_cmdline_args():  # (tests and screenshots leave the save alone)
 		return
 	var f := FileAccess.open(save_path(), FileAccess.WRITE)
 	if f == null:
@@ -512,12 +520,17 @@ func _save() -> void:
 
 
 func _load() -> bool:
-	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(save_path()):
+	if DisplayServer.get_name() == "headless" or "--shot" in OS.get_cmdline_args() or not FileAccess.file_exists(save_path()):
 		return false
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path()))
 	if typeof(d) != TYPE_DICTIONARY or int(d.get("v", 0)) != SAVE_V:
 		return false  # (none, or an older kind: a new one)
 	leagues = d.leagues
+	var pw: Dictionary = leagues.get("powered", {})
+	if pw.has("roster") and not pw.roster.is_empty() and not pw.roster[0].has("robot"):  # (from before the robots: a new roster, records start over)
+		pw.roster = Roster.make(Data.PIT.roster, rng, "powered")
+		for k in ["card", "event", "card_day"]:
+			pw.erase(k)
 	for id in leagues:
 		leagues[id].done = int(leagues[id].done)
 		for e in leagues[id].roster:  # (JSON numbers come back as floats)
@@ -526,6 +539,8 @@ func _load() -> bool:
 			e.paint.color2 = int(e.paint.color2)
 			for g in e.gear:
 				e.gear[g] = int(e.gear[g])
+			for slot in e.get("robot", {}):
+				e.robot[slot][1] = int(e.robot[slot][1])
 			e.wins = int(e.wins)
 			e.losses = int(e.losses)
 			e.owner.skin = int(e.owner.skin)

@@ -357,7 +357,7 @@ func _draw_bet(ev: Dictionary) -> void:
 			y += 10
 		_text(Vector2(x, y + 2), Data.TIPS[e2.get("tip", "ball")].name + " TIP", Pal.PENCIL)
 		_text(Vector2(x, y + 11), "CLOCKWISE" if e2.owner.get("clockwise", false) else "COUNTERCLOCKWISE", Pal.PENCIL)
-		if not e2.gear.is_empty():
+		if not e2.gear.is_empty() or not e2.get("robot", {}).is_empty():
 			var aim_lines := _wrap("GOES FOR " + Data.AIMS[e2.get("aim", "nearest")], orr.size.x - 52)
 			for k in aim_lines.size():
 				_text(Vector2(x, y + 21 + k * 9), aim_lines[k], Pal.PENCIL)
