@@ -47,6 +47,7 @@ func _ready() -> void:
 		Engine.physics_ticks_per_second = Data.TRUE_SIM.ticks
 		Engine.max_physics_steps_per_frame = 32
 	arena = ArenaScript.new()
+	arena.ps1 = TopScript.ps1
 	add_child(arena)
 	arena.build()
 	var layer := CanvasLayer.new()
@@ -67,12 +68,14 @@ func _dev_args() -> void:
 	var args := OS.get_cmdline_args()
 	for i in args.size():
 		match args[i]:
-			"--wood", "--metal", "--powered":
-				leagues[args[i].substr(2)].paid = true
-				go(args[i].substr(2))
+			"--wood", "--metal", "--powered", "--electric", "--nuclear":
+				if leagues.has(args[i].substr(2)):
+					leagues[args[i].substr(2)].paid = true
+					go(args[i].substr(2))
 			"--ffa":
-				leagues.powered.paid = true
-				go("powered")
+				var armed_id: String = leagues.keys().filter(func(id): return Data.armed(id))[-1]
+				leagues[armed_id].paid = true
+				go(armed_id)
 				event = card.size() - 1
 				_setup_event()
 			"--rich":
@@ -86,8 +89,8 @@ func _dev_args() -> void:
 
 func new_game() -> void:
 	leagues = {}
-	for id in Data.LEAGUES:
-		leagues[id] = {"roster": Roster.make(Data.PIT.roster, rng, id), "done": 0, "paid": Data.LEAGUES[id].deposit == 0}
+	for id in league_ids():
+		leagues[id] = {"roster": Roster.make(Data.PIT.roster, rng, id), "done": 0, "paid": Data.league(id).deposit == 0}
 	coins = Data.TESTING_MONEY if test_mode else Data.PIT.start
 	day = 1
 	bet_wins = 0
@@ -96,6 +99,11 @@ func new_game() -> void:
 	event = 0
 	mode = "town"
 	_save()
+
+
+## The leagues in town.
+func league_ids() -> Array:
+	return Data.LEAGUES.keys()
 
 
 func save_path() -> String:
@@ -143,7 +151,7 @@ func is_open(id: String) -> bool:
 
 
 func can_enter(id: String) -> bool:
-	return leagues[id].paid or coins >= Data.LEAGUES[id].deposit
+	return leagues[id].paid or coins >= Data.league(id).deposit
 
 
 ## To a league: in (paying the deposit, the first time), today's fights.
@@ -151,7 +159,7 @@ func go(id: String) -> void:
 	if mode != "town" or not is_open(id) or not can_enter(id):
 		return
 	if not leagues[id].paid:
-		coins -= Data.LEAGUES[id].deposit
+		coins -= Data.league(id).deposit
 		leagues[id].paid = true
 	league = id
 	roster = leagues[id].roster
@@ -187,7 +195,7 @@ func sleep() -> void:
 	if mode != "town":
 		return
 	for id in leagues:
-		Roster.simulate(leagues[id].roster, Data.PIT.between, rng, id != "powered")
+		Roster.simulate(leagues[id].roster, Data.PIT.between, rng, not Data.armed(id))
 	day += 1
 	coins += Data.PIT.allowance
 	mode = "morning"
@@ -209,7 +217,7 @@ func _clear_nodes() -> void:
 
 func _setup_event() -> void:
 	_clear_nodes()
-	var powered := league == "powered"
+	var powered := Data.armed(league)
 	dash_all = false  # (no dashes now; the robots' boosters come later)
 	auto_dash = false
 	var ev := fight_now()
@@ -282,14 +290,14 @@ func just_watch() -> void:
 
 ## Whether there's a FIRE button: you've backed a powered top with weapons.
 func can_fire_button() -> bool:
-	if bet.is_empty() or league != "powered":
+	if bet.is_empty() or not Data.armed(league):
 		return false
 	var t = nodes[bet.slot]
 	for id in t.gear:
 		if id in Data.AIMED:
 			return true
 	for slot in t.robot_slots():  # (a robot: anything that fires - melee arms swing by themselves)
-		if Data.ROBOT_PARTS[t.part(slot)].kind != "melee":
+		if Data.ROBOT_PARTS[t.part(slot)].kind in ["shot", "beam", "rocket", "lob"]:
 			return true
 	return false
 
@@ -541,6 +549,8 @@ func _load() -> bool:
 				e.gear[g] = int(e.gear[g])
 			for slot in e.get("robot", {}):
 				e.robot[slot][1] = int(e.robot[slot][1])
+			if e.has("seed"):
+				e.seed = int(e.seed)
 			e.wins = int(e.wins)
 			e.losses = int(e.losses)
 			e.owner.skin = int(e.owner.skin)

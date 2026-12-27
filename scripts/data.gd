@@ -477,7 +477,76 @@ const ROBOT_PARTS := {
 		"flight": 1.1, "push": 3.6, "ammo": [2, 0.08], "recoil": 0.6, "spin": 2.0, "weight": 0.05},
 	"back_missile": {"name": "BACK MISSILE", "kind": "lob", "charge": [6.0, 5.5, 5.0], "hit": [22.0, 26.0, 30.0], "blast": [2.2, 2.4, 2.6], "lead": true,
 		"flight": 1.5, "push": 5.0, "ammo": [1, 0.15], "recoil": 0.9, "spin": 2.5, "weight": 0.03},
+	# ROBOT PIT: heads, back gear, specialised equipment (kind passive: does
+	# something just by being there; boost: a burst of movement; shield: blocks shots from the front)
+	"sensor": {"name": "SENSOR HEAD", "kind": "passive", "aim": [0.6, 0.5, 0.4], "lead": [2.0, 2.5, 3.0], "weight": 0.03},
+	"radar": {"name": "RADAR HEAD", "kind": "passive", "chase": [2.0, 2.5, 3.0], "weight": 0.04},
+	"laser_eye": {"name": "LASER EYE", "kind": "beam", "charge": [7.0, 6.2, 5.4], "hit": [6.0, 8.0, 10.0], "warn": 0.4, "push": 0.6,
+		"recoil": 0.2, "spin": 1.0, "weight": 0.03},
+	"armour": {"name": "ARMOUR HEAD", "kind": "passive", "guard": [0.1, 0.15, 0.2], "weight": 0.08},
+	"power_bank": {"name": "POWER BANK", "kind": "passive", "spin_up": [0.12, 0.18, 0.24], "weight": 0.08},
+	"booster": {"name": "BOOSTER", "kind": "boost", "charge": [4.0, 3.5, 3.0], "speed": [4.5, 5.2, 6.0], "spin": 1.5, "recoil": 0.0, "weight": 0.05},
+	"ammo_bank": {"name": "AMMO BANK", "kind": "passive", "more": [0.5, 0.75, 1.0], "weight": 0.06},
+	"homing_ammo": {"name": "HOMING AMMO", "kind": "passive", "turn": [2.5, 3.2, 4.0], "weight": 0.03},
+	"piercing_ammo": {"name": "PIERCING AMMO", "kind": "passive", "weight": 0.03},
+	"shield": {"name": "SHIELD", "kind": "shield", "cone": [0.55, 0.45, 0.35], "weight": 0.06},
 }
+
+
+## ROBOT PIT: two leagues, both robots. ELECTRIC: where you start (parts at
+## levels 1-2); NUCLEAR: the big league (levels 2-3, more room for parts,
+## more spin; a deposit to get in). glow: the reactor in the chest.
+const ROBO_LEAGUES := {
+	"electric": {"name": "ELECTRIC LEAGUE", "line": "ROBOT TOPS. DUELS AND A FREE-FOR-ALL.", "material": "", "deposit": 0,
+		"levels": [1, 2], "cap": 0, "spin": 1.0, "glow": Color(0.4, 0.75, 1.0)},
+	"nuclear": {"name": "NUCLEAR LEAGUE", "line": "BIGGER, STRONGER ROBOTS. A DEPOSIT TO GET IN.", "material": "", "deposit": 300,
+		"levels": [2, 3], "cap": 6, "spin": 1.2, "glow": Color(0.5, 1.0, 0.35)},
+}
+## Frames: the slots a robot has, and how many points of parts it can carry
+## (cap). Slot names: arm_*, sh_*, back*, head*.
+const FRAMES := {
+	"standard": {"name": "STANDARD", "slots": ["arm_l", "arm_r", "sh_l", "sh_r", "back", "head"], "cap": 15, "weight": 0.12},
+	"four_arm": {"name": "FOUR-ARM", "slots": ["arm_l", "arm_r", "arm_l2", "arm_r2", "back", "head"], "cap": 15, "weight": 0.13},
+	"gunner": {"name": "GUNNER", "slots": ["arm_l", "arm_r", "sh_l", "sh_r", "sh_l2", "sh_r2", "head"], "cap": 17, "weight": 0.13},
+	"twin_head": {"name": "TWIN-HEAD", "slots": ["arm_l", "arm_r", "back", "head", "head2"], "cap": 13, "weight": 0.12},
+	"no_arms": {"name": "NO-ARMS", "slots": ["back", "back2", "back3", "head"], "cap": 12, "weight": 0.1},
+}
+## What fits where (ROBOT PIT): weapons, and the specialised equipment any
+## slot but a head can take instead.
+const ROBO_FOR := {
+	"arm": ["rapid", "laser", "rockets", "axe", "fist", "spear", "shield", "homing_ammo", "piercing_ammo"],
+	"shoulder": ["missiles", "homing_ammo", "piercing_ammo"],
+	"back": ["back_missile", "power_bank", "booster", "ammo_bank", "homing_ammo", "piercing_ammo"],
+	"head": ["sensor", "radar", "laser_eye", "armour"],
+}
+## Each part's points (a frame's cap): +1 a level past the first.
+const ROBO_COST := {"rapid": 2, "laser": 3, "rockets": 2, "axe": 2, "fist": 1, "spear": 2, "shield": 2, "missiles": 3,
+	"back_missile": 3, "power_bank": 2, "booster": 2, "ammo_bank": 2, "homing_ammo": 2, "piercing_ammo": 2,
+	"sensor": 2, "radar": 2, "laser_eye": 3, "armour": 2}
+
+
+static func league(id: String) -> Dictionary:
+	return LEAGUES[id] if LEAGUES.has(id) else ROBO_LEAGUES[id]
+
+
+## Whether a league's tops are robots / carry weapons.
+static func armed(id: String) -> bool:
+	return id == "powered" or ROBO_LEAGUES.has(id)
+
+
+## A slot's kind, from its name.
+static func slot_kind(slot: String) -> String:
+	if slot.begins_with("arm"):
+		return "arm"
+	if slot.begins_with("sh"):
+		return "shoulder"
+	if slot.begins_with("head"):
+		return "head"
+	return "back" if slot.begins_with("back") else ""
+
+
+static func part_cost(id: String, level: int) -> int:
+	return int(ROBO_COST.get(id, 2)) + level - 1
 
 
 static func part_val(id: String, key: String, level: int) -> float:

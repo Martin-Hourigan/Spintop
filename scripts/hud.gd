@@ -61,7 +61,7 @@ func _size() -> Vector2:
 func menu_buttons() -> Dictionary:
 	var s := _size()
 	var out := {}
-	var y := s.y * 0.5 + 40
+	var y := s.y * 0.5 + (40 if LADDER_ON else 0)
 	if game.run_going and LADDER_ON:
 		out["continue"] = Rect2(s.x * 0.5 - 50, y, 100, 22)
 		y += 28
@@ -69,7 +69,8 @@ func menu_buttons() -> Dictionary:
 	if not LADDER_ON:
 		out["true"] = Rect2(s.x * 0.5 - 50, y + 30, 100, 22)
 		out["city"] = Rect2(s.x * 0.5 - 50, y + 70, 100, 22)
-		y += 80
+		out["robo"] = Rect2(s.x * 0.5 - 50, y + 110, 100, 22)
+		y += 120
 	if SWARM_ON:
 		out["swarm"] = Rect2(s.x * 0.5 - 50, y + 28, 100, 22)
 		y += 28
@@ -259,6 +260,8 @@ func _tap(p: Vector2) -> void:
 			elif mb.has("true") and mb["true"].has_point(p):  # THE PIT, the tops real 3D bodies
 				load("res://scripts/pit.gd").true_sim = true
 				get_tree().change_scene_to_file("res://scenes/pit.tscn")
+			elif mb.has("robo") and mb.robo.has_point(p):  # ROBOT PIT: robots only, ELECTRIC and NUCLEAR
+				get_tree().change_scene_to_file("res://scenes/robopit.tscn")
 			elif mb.has("city") and mb.city.has_point(p):  # SPIN CITY: the betting hall
 				load("res://scripts/spincity.gd").test_mode = game.testing
 				get_tree().change_scene_to_file("res://scenes/spincity.tscn")
@@ -629,6 +632,8 @@ func _draw_menu() -> void:
 		_center(mb["true"], mb["true"].end.y + 3, "REAL 3D PHYSICS", Pal.PAPER_DARK)
 		_button(mb.city, "SPIN CITY", Color(0.9, 0.4, 0.65))
 		_center(mb.city, mb.city.end.y + 3, "THE BETTING HALL", Pal.PAPER_DARK)
+		_button(mb.robo, "ROBOT PIT", Color(0.5, 0.8, 0.4))
+		_center(mb.robo, mb.robo.end.y + 3, "ELECTRIC AND NUCLEAR", Pal.PAPER_DARK)
 	if mb.has("swarm"):
 		_button(mb.swarm, "SWARM", Pal.GOLD)
 	var u: Rect2 = mb.update

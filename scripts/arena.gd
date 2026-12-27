@@ -15,6 +15,7 @@ var _view := FULL_VIEW
 var _center := Vector2.ZERO
 var _sparks: Array = []  # [MeshInstance3D, velocity, life]
 var _spark_mat: StandardMaterial3D
+var ps1 := false  # ROBOT PIT's look: a grimy steel deck, hazard stripes, a concrete floor, fog; lit per vertex
 
 
 func build() -> void:
@@ -36,6 +37,12 @@ func build() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.7, 0.68, 0.7)
 	env.ambient_light_energy = 0.6
+	if ps1:
+		env.background_color = Color(0.05, 0.06, 0.05)
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.12, 0.14, 0.12)
+		env.fog_density = 0.025
+		env.ambient_light_color = Color(0.62, 0.66, 0.6)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -45,14 +52,14 @@ func build() -> void:
 	tm.size = Vector3(60, 1, 60)
 	table.mesh = tm
 	table.position = Vector3(0, -0.9, 0)
-	table.material_override = PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
+	table.material_override = PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world") if not ps1 else _ps1_mat(_concrete(), "world")
 	add_child(table)
 	_solid(table, BoxShape3D.new(), tm.size)
 	# the bowl: rings of the surface out to the rim
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := 20
-	var segs := 48
+	var rings := 20 if not ps1 else 12
+	var segs := 48 if not ps1 else 24
 	for i in rings:
 		for j in segs:
 			var r0: float = Data.ARENA_R * i / rings
@@ -69,7 +76,7 @@ func build() -> void:
 	st.generate_normals()
 	var bowl := MeshInstance3D.new()
 	bowl.mesh = st.commit()
-	var bowl_mat := PixelTex.material(_bowl_texture())
+	var bowl_mat := PixelTex.material(_bowl_texture()) if not ps1 else _ps1_mat(_deck())
 	bowl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bowl_mat.vertex_color_use_as_albedo = true
 	bowl.material_override = bowl_mat
@@ -93,7 +100,7 @@ func build() -> void:
 	side.position = Vector3(0, sm.height * 0.5 - 0.4, 0)
 	var side_mat := StandardMaterial3D.new()
 	side_mat.albedo_color = Color(0.22, 0.24, 0.3)
-	side.material_override = side_mat
+	side.material_override = side_mat if not ps1 else _ps1_mat(_deck(Color(0.3, 0.3, 0.28)), "world")
 	add_child(side)
 	_solid(side, sm.create_trimesh_shape())
 	# the rim
@@ -105,7 +112,10 @@ func build() -> void:
 	rim.position = Vector3(0, Data.bowl_height(Data.ARENA_R) + 0.02, 0)
 	var rim_mat := StandardMaterial3D.new()
 	rim_mat.albedo_color = Color(0.85, 0.3, 0.25)
-	rim.material_override = rim_mat
+	rim.material_override = rim_mat if not ps1 else _ps1_mat(_hazard())
+	if ps1:
+		rm.rings = 32
+		rm.ring_segments = 6
 	add_child(rim)
 	_solid(rim, rm.create_trimesh_shape())
 	_spark_mat = StandardMaterial3D.new()
@@ -183,6 +193,77 @@ func _solid(on: MeshInstance3D, shape: Shape3D, box := Vector3.ZERO) -> void:
 	cs.shape = shape
 	sb.add_child(cs)
 	on.add_child(sb)
+
+
+## ROBOT PIT's look: a pixel texture, no smoothing, lit per vertex.
+func _ps1_mat(tex: Texture2D, mapping := "uv") -> StandardMaterial3D:
+	var m := PixelTex.material(tex, mapping)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	return m
+
+
+## A steel deck: plates with seams and rivets, scuffs, rust blooms, oil.
+func _deck(base := Color(0.66, 0.68, 0.64)) -> ImageTexture:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	for y in n:
+		for x in n:
+			var c := base.darkened(rng.randf_range(-0.06, 0.1))
+			if x % 16 == 0 or y % 16 == 0:
+				c = base.darkened(0.45)
+			elif x % 16 == 1 or y % 16 == 1:
+				c = base.lightened(0.12)
+			img.set_pixel(x, y, c)
+	for c in [Vector2i(3, 3), Vector2i(13, 3), Vector2i(3, 13), Vector2i(13, 13), Vector2i(19, 19), Vector2i(29, 19), Vector2i(19, 29), Vector2i(29, 29)]:
+		img.set_pixel(c.x, c.y, base.lightened(0.3))
+		img.set_pixel(c.x + 1, c.y + 1, base.darkened(0.4))
+	for k in 4:  # rust
+		var at := Vector2i(rng.randi() % n, rng.randi() % n)
+		for i in 10:
+			var q := at + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
+			img.set_pixel(posmod(q.x, n), posmod(q.y, n), Color(0.5, 0.3, 0.18).darkened(rng.randf() * 0.3))
+	for k in 3:  # oil
+		var at2 := Vector2i(rng.randi() % n, rng.randi() % n)
+		for i in 6:
+			var q2 := at2 + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-1, 1))
+			img.set_pixel(posmod(q2.x, n), posmod(q2.y, n), base.darkened(0.55))
+	return PixelTex.texture(img)
+
+
+## The rim: hazard stripes, chipped.
+func _hazard() -> ImageTexture:
+	var n := 16
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for y in n:
+		for x in n:
+			var c := Color(0.88, 0.68, 0.2) if ((x + y) / 4) % 2 == 0 else Color(0.16, 0.15, 0.14)
+			if rng.randf() < 0.08:
+				c = Color(0.5, 0.48, 0.45)
+			img.set_pixel(x, y, c.darkened(rng.randf() * 0.1))
+	return PixelTex.texture(img)
+
+
+## The floor round it: stained concrete with cracks.
+func _concrete() -> ImageTexture:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var base := Color(0.27, 0.27, 0.26)
+	for y in n:
+		for x in n:
+			img.set_pixel(x, y, base.darkened(rng.randf_range(-0.08, 0.12)))
+	for k in 1:
+		var at := Vector2i(rng.randi() % n, rng.randi() % n)
+		for i in 7:
+			at += Vector2i(rng.randi_range(-1, 1), 1)
+			img.set_pixel(posmod(at.x, n), posmod(at.y, n), base.darkened(0.5))
+	return PixelTex.texture(img)
 
 
 ## The bowl's surface: pale speckled plastic with a darker ring every metre.

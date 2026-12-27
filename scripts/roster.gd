@@ -24,7 +24,7 @@ static func make(n: int, rng: RandomNumberGenerator, league := "powered") -> Arr
 	var out := []
 	for nm in names:
 		out.append(make_top(nm, rng, league))
-	simulate(out, Data.PIT.history, rng, league != "powered")
+	simulate(out, Data.PIT.history, rng, not Data.armed(league))
 	return out
 
 
@@ -36,7 +36,7 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 	for k in 4:
 		u.append(rng.randf_range(0.05, 1.0))
 	var budget := rng.randf_range(Data.PIT.budget[0], Data.PIT.budget[1])
-	var powered := league == "powered"
+	var powered := Data.armed(league)
 	if powered:  # (all the same size: the budget's shared by the blades alone)
 		u[0] = 0.0
 		budget *= 0.75
@@ -51,13 +51,18 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		"style": rng.randf_range(0.0, 2.0),
 		"rim": 0.5,
 	}
-	var robot := make_robot(rng) if powered else {}
+	var robot := make_robot(rng) if league == "powered" else {}
+	var frame := ""
+	if Data.ROBO_LEAGUES.has(league):  # ROBOT PIT: a frame, its slots filled within what it can carry
+		var frames: Array = Data.FRAMES.keys()
+		frame = frames[rng.randi() % frames.size()]
+		robot = make_frame_robot(frame, league, rng)
 	var owner := make_owner(rng)
 	var tips: Array = Data.TIPS.keys()
 	var aims: Array = Data.AIMS.keys()
 	return {
-		"name": nm, "shape": shape, "gear": {}, "robot": robot, "owner": owner,
-		"material": Data.LEAGUES[league].material,
+		"name": nm, "shape": shape, "gear": {}, "robot": robot, "frame": frame, "league": league, "owner": owner,
+		"material": Data.league(league).material,
 		"tip": tips[rng.randi() % tips.size()],
 		"seed": rng.randi() % 100000, "wear": rng.randf_range(0.0, 0.85),
 		"rust": rng.randf_range(0.0, 0.9) if league == "metal" and rng.randf() < 0.7 else 0.0,
@@ -69,6 +74,44 @@ static func make_top(nm: String, rng: RandomNumberGenerator, league := "powered"
 		"spark": rng.randfn(0.0, 0.25),
 		"elo": 1000.0, "wins": 0, "losses": 0,
 	}
+
+
+## ROBOT PIT: a frame's every slot filled (at the league's levels) - then,
+## while it's more than the frame can carry, a part a level down, or (all at
+## the lowest) the dearest swapped for the cheapest that fits.
+static func make_frame_robot(frame: String, league: String, rng: RandomNumberGenerator) -> Dictionary:
+	var lg: Dictionary = Data.ROBO_LEAGUES[league]
+	var cap: int = Data.FRAMES[frame].cap + int(lg.cap)
+	var out := {}
+	for slot in Data.FRAMES[frame].slots:
+		var can: Array = Data.ROBO_FOR[Data.slot_kind(slot)]
+		out[slot] = [can[rng.randi() % can.size()], rng.randi_range(lg.levels[0], lg.levels[1])]
+	var guard := 0
+	while robot_cost(out) > cap and guard < 100:
+		guard += 1
+		var high: Array = out.keys().filter(func(sl): return out[sl][1] > lg.levels[0])
+		if not high.is_empty():
+			out[high[rng.randi() % high.size()]][1] -= 1
+			continue
+		var dear: String = out.keys()[0]
+		for sl in out:
+			if Data.part_cost(out[sl][0], 1) > Data.part_cost(out[dear][0], 1):
+				dear = sl
+		var cheap: String = out[dear][0]
+		for id in Data.ROBO_FOR[Data.slot_kind(dear)]:
+			if Data.part_cost(id, 1) < Data.part_cost(cheap, 1):
+				cheap = id
+		if cheap == out[dear][0]:
+			break
+		out[dear][0] = cheap
+	return out
+
+
+static func robot_cost(robot: Dictionary) -> int:
+	var n := 0
+	for slot in robot:
+		n += Data.part_cost(robot[slot][0], int(robot[slot][1]))
+	return n
 
 
 ## A robot: every slot filled with something that fits it - slot -> [part, level].
@@ -133,7 +176,12 @@ static func look_of(e: Dictionary) -> Dictionary:
 	var robot: Dictionary = e.get("robot", {})
 	if not robot.is_empty():  # the torso and its parts weigh something
 		look.robot = robot
-		look.mass += Data.ROBOT_WEIGHT
+		var frame: String = e.get("frame", "")
+		if frame != "":  # (ROBOT PIT: its frame, its league's reactor)
+			look.frame = frame
+			look.league = e.get("league", "electric")
+			look.spin *= float(Data.ROBO_LEAGUES[look.league].spin)
+		look.mass += Data.FRAMES[frame].weight if frame != "" else Data.ROBOT_WEIGHT
 		for slot in robot:
 			look.mass += Data.part_val(robot[slot][0], "weight", 1)
 	return look
@@ -220,8 +268,8 @@ static func pick(size: int, n: int, rng: RandomNumberGenerator) -> Array:
 ## free-for-all.
 static func card(roster: Array, rng: RandomNumberGenerator, league := "powered") -> Array:
 	var out := []
-	for k in (Data.PIT.duels if league == "powered" else Data.PIT.basic_duels):
+	for k in (Data.PIT.duels if Data.armed(league) else Data.PIT.basic_duels):
 		out.append({"kind": "duel", "tops": pick(roster.size(), 2, rng)})
-	if league == "powered":
+	if Data.armed(league):
 		out.append({"kind": "ffa", "tops": pick(roster.size(), rng.randi_range(Data.PIT.ffa[0], Data.PIT.ffa[1]), rng)})
 	return out

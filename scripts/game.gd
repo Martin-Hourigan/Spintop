@@ -592,8 +592,8 @@ func _contact(a, b) -> Dictionary:
 
 
 ## Spin lost to a hit (a guard blocks some).
-func _hurt(t, amount: float) -> void:
-	t.spin = maxf(0.0, t.spin - amount * (1.0 - t.guard))
+func _hurt(t, amount: float, pierce := false) -> void:
+	t.spin = maxf(0.0, t.spin - amount * (1.0 - (0.0 if pierce else t.guard)))
 	if t.spin <= 0.0 and t.spinning():
 		t.topple()
 
@@ -735,15 +735,18 @@ func _robot_think(t, enemies: Array, dt: float) -> void:
 			_laser(t, dir, "laser", t.part_val(slot, "hit"), slot)
 			_kick(t, slot, dir)
 		return
+	for slot in t.robot_slots():  # BOOSTERS: out of a blast's way, or a burst at its target
+		if t.part(slot) == "booster" and t.ready(slot) and _boost(t, slot, target):
+			break
 	t.face(target.p - t.p)
 	t.aim_wait -= dt
 	if t.aim_wait > 0.0 or not can_fire(t):
 		return
 	for slot in t.robot_slots():
 		var g: Dictionary = Data.ROBOT_PARTS[t.part(slot)]
-		if g.kind == "melee" or not t.ready(slot) or not t.has_ammo(slot):
+		if not g.kind in ["shot", "beam", "rocket", "lob"] or not t.ready(slot) or not t.has_ammo(slot):
 			continue
-		t.aim_wait = randf_range(0.3, 1.0)
+		t.aim_wait = randf_range(0.3, 1.0) * (t.best_part_val("sensor", "aim") if t.has_part("sensor") else 1.0)
 		if g.kind == "beam":  # a warning line first
 			t.warn = {"dir": (target.p - t.p).normalized(), "time": g.warn, "slot": slot}
 			t.face(t.warn.dir)
@@ -751,6 +754,27 @@ func _robot_think(t, enemies: Array, dt: float) -> void:
 		else:
 			robot_fire(t, slot, target)
 		return
+
+
+## A BOOSTER's burst: away from a missile about to land on it, else (now and
+## then) at its target to ram it. Whether it went.
+func _boost(t, slot: String, target) -> bool:
+	var dir := Vector2.ZERO
+	for b in bombs:
+		if b.team != t.team and b.t > 0.3 and t.p.distance_to(b.to) < b.blast + t.radius():
+			dir = (t.p - b.to).normalized() if t.p.distance_to(b.to) > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
+			break
+	if dir == Vector2.ZERO:
+		var dist: float = target.p.distance_to(t.p)
+		if dist < 1.5 or dist > 5.0 or randf() > 0.3:
+			return false
+		dir = (target.p + target.v * 0.3 - t.p).normalized()
+	t.charge[slot] = t.part_charge(slot)
+	t.swing[slot] = 1.0
+	t.v = dir * t.part_val(slot, "speed")
+	t.spin = maxf(1.0, t.spin - t.part_val(slot, "spin"))
+	_rocket(t, dir)
+	return true
 
 
 ## Whether a robot's melee arm reaches a top (past the edges of both).
@@ -783,13 +807,17 @@ func robot_fire(t, slot: String, target) -> void:
 	var from := Vector2(mouth.x, mouth.z)
 	var at: Vector2 = target.p
 	match g.kind:
-		"shot":
-			at = target.p + target.v * 0.15
+		"shot":  # (a SENSOR: leads its target more; HOMING AMMO: rocket-powered, turning after it; PIERCING AMMO: through defences)
+			at = target.p + target.v * 0.15 * (t.best_part_val("sensor", "lead") if t.has_part("sensor") else 1.0)
 			var shots := mini(int(t.part_val(slot, "shots")), int(t.ammo.get(slot, 99)))
 			var dir0: Vector2 = (at - from).normalized()
+			var homing: bool = t.has_part("homing_ammo")
 			for k in shots:
 				var bd := dir0.rotated(randf_range(-0.05, 0.05))
-				_bullet(t, from - bd * k * 0.6, bd, t.part_val(slot, "hit"), "rapid")
+				_bullet(t, from - bd * k * 0.6, bd, t.part_val(slot, "hit"), "homing" if homing else "rapid", target)
+				if homing:
+					bullets[-1].turn = t.best_part_val("homing_ammo", "turn")
+				bullets[-1].pierce = t.has_part("piercing_ammo")
 			t.use_ammo(slot, shots - 1)
 		"rocket":  # straight at where it's going, no steering
 			at = target.p + target.v * 0.3
@@ -839,7 +867,7 @@ func _lob_part(t, at: Vector2, slot: String, target, from: Vector2) -> void:
 	var mark := _orb(at, blast, Color(1.0, 0.5, 0.2, 0.22) if t.team == 0 else Color(1.0, 0.15, 0.15, 0.28))
 	bombs.append({"from": from, "to": at, "t": 0.0, "flight": g.flight, "team": t.team, "id": t.part(slot), "target": target,
 		"hit": t.part_val(slot, "hit"), "blast": blast, "node": mi, "mark": mark, "gone": false, "zap": 0.0, "zap_wait": 0.0,
-		"chase": float(g.get("chase", 0.0)), "push": float(g.push), "scale": 1.5 if slot == "back" else 1.0})
+		"chase": float(g.get("chase", 0.0)) * (t.best_part_val("radar", "chase") if t.has_part("radar") else 1.0), "push": float(g.push), "scale": 1.5 if slot == "back" else 1.0})
 	_bombs_step(0.0)
 
 
@@ -1226,8 +1254,10 @@ func _bullets_step(dt: float) -> void:
 		b.node.position = _at3(b.p) + Vector3(0, 0.6, 0)
 		for o in tops():
 			if o.team != b.team and o.spinning() and o.p.distance_to(b.p) < o.radius():
-				if b.get("blast", 0.0) <= 0.0:
-					_hurt(o, b.hit)
+				if b.get("blast", 0.0) <= 0.0 and not b.get("pierce", false) and not o.robot.is_empty() and o.shield_blocks(b.v):
+					arena.sparks(_at3(b.p) + Vector3(0, 0.5, 0), 1.2)  # (a SHIELD: stopped)
+				elif b.get("blast", 0.0) <= 0.0:
+					_hurt(o, b.hit, b.get("pierce", false))
 					o.v += b.v.normalized() * b.push / o.mass
 					arena.sparks(_at3(b.p), 0.8)
 				b.life = 0.0
@@ -1253,7 +1283,11 @@ func _laser(t, dir: Vector2, id := "laser", hit := -1.0, mark := "lens") -> Arra
 	var hits := []
 	for o in tops():
 		if o.team != t.team and o.spinning() and _seg_dist(o.p, a, b) < o.radius() + g.width * 0.5:
-			_hurt(o, hit)
+			var pierce: bool = not t.robot.is_empty() and t.has_part("piercing_ammo")
+			if not pierce and not o.robot.is_empty() and o.shield_blocks(dir):
+				arena.sparks(_at3(o.p) + Vector3(0, 0.5, 0), 2.0)
+				continue
+			_hurt(o, hit, pierce)
 			o.v += dir * g.push / o.mass
 			arena.sparks(_at3(o.p), 2.5)
 			hits.append(o)

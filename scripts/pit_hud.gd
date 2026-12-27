@@ -39,6 +39,12 @@ func menu_button() -> Rect2:
 ## The town's places: your house and the leagues.
 func places() -> Dictionary:
 	var s := _size()
+	if game.leagues.has("electric"):  # (ROBOT PIT: its two leagues)
+		return {
+			"electric": Rect2(14, 110, 90, 66),
+			"nuclear": Rect2(s.x - 104, 150, 90, 66),
+			"home": Rect2(14, s.y - 118, 84, 62),
+		}
 	return {
 		"wood": Rect2(14, 92, 84, 62),
 		"metal": Rect2(s.x - 98, 92, 84, 62),
@@ -187,7 +193,7 @@ func _draw() -> void:
 		"leagueend":
 			draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
 			_mid(s.y * 0.36, "THAT'S ALL", Pal.GOLD, 2)
-			_mid(s.y * 0.36 + 24, "AT THE " + Data.LEAGUES[game.league].name + " TODAY", Pal.PAPER)
+			_mid(s.y * 0.36 + 24, "AT THE " + Data.league(game.league).name + " TODAY", Pal.PAPER)
 			_mid(s.y * 0.36 + 40, money(game.coins), Pal.PAPER, 2)
 			if game.end_wait <= 0.0:
 				_mid(s.y * 0.36 + 64, "TAP: BACK TO TOWN", Pal.PAPER_DARK)
@@ -238,7 +244,8 @@ func _draw_town() -> void:
 
 func _draw_place(id: String, r: Rect2) -> void:
 	var home := id == "home"
-	var wall: Color = Color(0.85, 0.78, 0.62) if home else {"wood": Color(0.62, 0.42, 0.24), "metal": Color(0.62, 0.65, 0.72), "powered": Color(0.55, 0.3, 0.6)}[id]
+	var wall: Color = Color(0.85, 0.78, 0.62) if home else {"wood": Color(0.62, 0.42, 0.24), "metal": Color(0.62, 0.65, 0.72), "powered": Color(0.55, 0.3, 0.6),
+		"electric": Color(0.35, 0.5, 0.68), "nuclear": Color(0.45, 0.55, 0.3)}[id]
 	var roof: Color = Color(0.7, 0.25, 0.2) if home else wall.darkened(0.4)
 	var body := Rect2(r.position.x, r.position.y + 16, r.size.x, r.size.y - 16)
 	draw_colored_polygon(PackedVector2Array([body.position + Vector2(4, body.size.y + 2), body.end + Vector2(6, 2), body.end + Vector2(6, -body.size.y + 4), body.position + Vector2(body.size.x, 2)]), Color(0, 0, 0, 0.25))  # its shadow
@@ -254,7 +261,7 @@ func _draw_place(id: String, r: Rect2) -> void:
 	draw_line(r.position + Vector2(-4, 17), r.position + Vector2(r.size.x * 0.5, 0), roof.lightened(0.25), 1.5)
 	draw_rect(Rect2(r.get_center().x - 7, r.end.y - 16, 14, 16), wall.darkened(0.5))  # the door
 	draw_circle(Vector2(r.get_center().x + 4, r.end.y - 8), 1.2, Pal.GOLD)
-	var name: String = "HOME" if home else Data.LEAGUES[id].name.replace(" LEAGUE", "")
+	var name: String = "HOME" if home else Data.league(id).name.replace(" LEAGUE", "")
 	_center(body, body.position.y + 4, name, Pal.INK)
 	var status := ""
 	var col := Pal.INK
@@ -264,7 +271,7 @@ func _draw_place(id: String, r: Rect2) -> void:
 		status = "DONE TODAY"
 		col = Pal.PENCIL
 	elif not game.leagues[id].paid:
-		status = "IN: " + money(Data.LEAGUES[id].deposit)
+		status = "IN: " + money(Data.league(id).deposit)
 		col = Pal.INK if game.can_enter(id) else Pal.RED
 	else:
 		status = "OPEN"
@@ -304,7 +311,7 @@ func _draw_tags(spin: bool) -> void:
 
 func _draw_bet(ev: Dictionary) -> void:
 	var s := _size()
-	var title: String = Data.LEAGUES[game.league].name.replace(" LEAGUE", "") + (" DUEL" if ev.kind == "duel" else " FREE-FOR-ALL")
+	var title: String = Data.league(game.league).name.replace(" LEAGUE", "") + (" DUEL" if ev.kind == "duel" else " FREE-FOR-ALL")
 	draw_rect(Rect2(0, 14, s.x, 22), Color(0, 0, 0, 0.4))
 	_mid(18, title, Pal.GOLD, 2)
 	var tb := town_button()

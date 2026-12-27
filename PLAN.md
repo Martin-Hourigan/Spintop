@@ -496,3 +496,16 @@ All MY CALLS (scripts/spin_sim.gd, spin_roster.gd, spincity.gd; tests/spincity.g
 - Commentary: axe chops, big missile launches, missile hits, lasered.
 - Saves from before the robots start a new game. Screenshot runs (--shot) never load or save.
 - Seen: fights now end in about 2-13 s, before tops run out of spin, so toppling over rarely happens.
+
+## ROBOT PIT (v0.30, a new menu mode; THE PIT and SPIN CITY left as they were)
+Martin (2026-12-27): "implementing these features slowly has lead to a strange unbalanced development, make a new mode that's 3d with all the robot parts, remove the wood and metal leagues, have an electric powered and nuclear powered league. And have the visuals more pixel gritty textures with crisp polygons like a PS1 game". "Go with assumptions, and make it a mode in the current project".
+All MY CALLS (scripts/robopit.gd extends pit.gd; data.gd FRAMES / ROBO_*; tests/robopit.gd):
+- Plays like THE PIT: town, HOME, betting, FIRE, the normal sim (not TRUE SIM). Own save (robopit.json).
+- Leagues: ELECTRIC (start; parts levels 1-2; free) and NUCLEAR (levels 2-3, frames carry +6 points, spin x1.2, $300 deposit). Reactor glow: blue / green.
+- Frames (slots, cap points): STANDARD (2 arms, 2 shoulders, back, head; 15), FOUR-ARM (4 arms, back, head; 15), GUNNER (2 arms, 4 shoulders, head; 17), TWIN-HEAD (2 arms, back, 2 heads, no shoulders; 13), NO-ARMS (3 backs, head; 12).
+- Parts cost points (+1 a level past 1). Every slot filled at random; over the cap: levels down, then the dearest swapped for the cheapest that fits.
+- Arms: RAPID, LASER, ROCKETS, AXE, FIST, SPEAR, SHIELD (blocks shots and lasers from the front). Shoulders: MISSILES. Back: BACK MISSILE, POWER BANK (more spin), BOOSTER (a burst out of a missile's blast, or at its target), AMMO BANK (more ammo for every weapon).
+- Heads: SENSOR (fires sooner, leads more), RADAR (missiles home harder), LASER EYE (a small beam from the head), ARMOUR (takes less).
+- Specialised, any slot but a head: HOMING AMMO (RAPID shots become rocket-powered and turn after the target), PIERCING AMMO (shots and lasers go through shields and ignore defences).
+- Look: low-poly (8-sided round things), a gritty 32 px texture on everything (scratches, seams, rivets, grime), lit per vertex, nearest filtering, full resolution (no screen filter, no wobble). Steel-plate bowl with rust and oil, hazard-striped rim, concrete floor, fog.
+- Seen: fights about 4-14 s.
